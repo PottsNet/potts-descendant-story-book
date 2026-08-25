@@ -1,0 +1,2667 @@
+<?php
+
+use Fisharebest\Webtrees\I18N;
+
+/**
+ * @var class-string $module_class
+ * @var string $module_name
+ * @var string $title
+ * @var \Fisharebest\Webtrees\Tree $tree
+ * @var \Fisharebest\Webtrees\Individual|null $person
+ * @var string $person_query
+ * @var string $xref
+ * @var int $generations
+ * @var bool $include_spouses
+ * @var bool $include_media
+ * @var string $profile_detail
+ * @var string $profile_layout
+ * @var array<int,string> $selected_branches
+ * @var bool $branch_filter_submitted
+ * @var array<int,array<string,mixed>> $branch_options
+ * @var array<string,mixed>|null $book
+ * @var string $error
+ * @var int $max_profiles
+ * @var bool $life_story_available
+ * @var string $life_story_status
+ * @var bool $include_family_books
+ * @var string $family_book_mode
+ * @var bool $family_books_available
+ * @var string $family_books_status
+ * @var bool $family_books_link_available
+ * @var string $publication_title
+ * @var string $publication_subtitle
+ * @var string $edition_label
+ * @var string $editor_name
+ * @var string $contributors_text
+ * @var string $dedication
+ * @var string $editor_notes
+ * @var string $cover_style
+ * @var string $page_size
+ * @var bool $include_name_index
+ * @var bool $include_place_index
+ */
+
+$base_url = route($module_class, ['tree' => $tree->name()]);
+$page_title = $book !== null ? (string) $book['title'] : $title;
+$render_cover_style = $book !== null
+    ? (((string) ($book['cover_style'] ?? 'heritage') === 'portrait' && (string) ($book['root']['photo'] ?? '') === '') ? 'heritage' : (string) ($book['cover_style'] ?? 'heritage'))
+    : $cover_style;
+$selected_lookup = array_fill_keys($selected_branches, true);
+$generation_heading = static function (int $generation): string {
+    if ($generation === 1) {
+        return I18N::translate('Children');
+    }
+    if ($generation === 2) {
+        return I18N::translate('Grandchildren');
+    }
+    if ($generation === 3) {
+        return I18N::translate('Great-grandchildren');
+    }
+
+    return I18N::translate('%s× great-grandchildren', I18N::number($generation - 2));
+};
+?>
+
+<style id="pdsb-styles">
+.pdsb-shell {
+    --pdsb-ink: var(--bs-body-color, #2b2b2b);
+    --pdsb-muted: var(--bs-secondary-color, #6c757d);
+    --pdsb-paper: var(--bs-body-bg, #fff);
+    --pdsb-border: var(--bs-border-color, #d9d9d9);
+    --pdsb-accent: var(--bs-primary, #486a85);
+    --pdsb-soft: rgba(var(--bs-primary-rgb, 72, 106, 133), .08);
+    color: var(--pdsb-ink);
+}
+.pdsb-config {
+    border: 1px solid var(--pdsb-border);
+    border-radius: 1rem;
+    background: var(--pdsb-paper);
+    box-shadow: 0 .35rem 1.25rem rgba(0, 0, 0, .06);
+    overflow: visible;
+}
+.pdsb-config-header {
+    padding: 1.25rem 1.35rem .4rem;
+}
+.pdsb-config-body {
+    padding: .7rem 1.35rem 1.35rem;
+}
+.pdsb-person-picker {
+    position: relative;
+}
+.pdsb-suggestions {
+    position: absolute;
+    z-index: 1080;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: .2rem;
+    padding: .35rem;
+    background: var(--pdsb-paper);
+    border: 1px solid var(--pdsb-border);
+    border-radius: .65rem;
+    box-shadow: 0 .75rem 1.75rem rgba(0, 0, 0, .16);
+    max-height: 18rem;
+    overflow-y: auto;
+}
+.pdsb-suggestion {
+    display: block;
+    width: 100%;
+    padding: .55rem .7rem;
+    border: 0;
+    border-radius: .45rem;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+.pdsb-suggestion:hover,
+.pdsb-suggestion:focus {
+    background: var(--pdsb-soft);
+}
+.pdsb-options-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: .8rem;
+}
+.pdsb-option-card {
+    padding: .85rem .95rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .75rem;
+    background: var(--pdsb-paper);
+}
+.pdsb-branch-picker {
+    padding: 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .75rem;
+    background: var(--pdsb-soft);
+}
+.pdsb-branch-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: .45rem 1rem;
+}
+.pdsb-toolbar {
+    position: sticky;
+    top: .5rem;
+    z-index: 1020;
+    display: flex;
+    justify-content: flex-end;
+    gap: .5rem;
+    margin: 1rem 0;
+    padding: .55rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .75rem;
+    background: color-mix(in srgb, var(--pdsb-paper) 93%, transparent);
+    backdrop-filter: blur(8px);
+}
+.pdsb-book {
+    max-width: 70rem;
+    margin: 0 auto 3rem;
+    background: var(--pdsb-paper);
+    border: 1px solid var(--pdsb-border);
+    border-radius: 1rem;
+    box-shadow: 0 .7rem 2.2rem rgba(0, 0, 0, .08);
+    overflow: hidden;
+}
+.pdsb-page {
+    padding: clamp(1.5rem, 4vw, 3.5rem);
+}
+.pdsb-cover {
+    min-height: 34rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    background:
+        linear-gradient(135deg, rgba(var(--bs-primary-rgb, 72, 106, 133), .13), transparent 48%),
+        var(--pdsb-paper);
+}
+.pdsb-kicker {
+    margin-bottom: .75rem;
+    color: var(--pdsb-accent);
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+}
+.pdsb-cover h1 {
+    max-width: 50rem;
+    margin: 0 auto .8rem;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(2.2rem, 6vw, 4.3rem);
+    line-height: 1.08;
+}
+.pdsb-subtitle {
+    color: var(--pdsb-muted);
+    font-size: 1.15rem;
+}
+.pdsb-cover-rule {
+    width: 6rem;
+    height: .18rem;
+    margin: 1.75rem auto;
+    border-radius: 99rem;
+    background: var(--pdsb-accent);
+}
+.pdsb-book-stats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .75rem;
+    margin-top: 1.5rem;
+}
+.pdsb-stat {
+    min-width: 8rem;
+    padding: .65rem .9rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .7rem;
+    background: color-mix(in srgb, var(--pdsb-paper) 90%, var(--pdsb-accent) 10%);
+}
+.pdsb-stat strong,
+.pdsb-stat span {
+    display: block;
+}
+.pdsb-stat strong {
+    font-size: 1.25rem;
+}
+.pdsb-stat span {
+    color: var(--pdsb-muted);
+    font-size: .8rem;
+}
+.pdsb-section-title,
+.pdsb-branch-title {
+    font-family: Georgia, "Times New Roman", serif;
+}
+.pdsb-section-title {
+    margin-bottom: 1.25rem;
+    padding-bottom: .6rem;
+    border-bottom: 2px solid var(--pdsb-accent);
+    font-size: 2rem;
+}
+.pdsb-toc {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: pdsb-toc;
+}
+.pdsb-toc li {
+    counter-increment: pdsb-toc;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: end;
+    gap: .5rem;
+    margin: .7rem 0;
+}
+.pdsb-toc li::before {
+    content: counter(pdsb-toc) ".";
+    color: var(--pdsb-muted);
+}
+.pdsb-toc-dots {
+    border-bottom: 1px dotted var(--pdsb-border);
+    transform: translateY(-.25rem);
+}
+.pdsb-chapter {
+    border-top: 1px solid var(--pdsb-border);
+}
+.pdsb-chapter-heading {
+    margin: 0 0 2rem;
+}
+.pdsb-chapter-number {
+    color: var(--pdsb-accent);
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.pdsb-branch-title {
+    margin: .35rem 0;
+    font-size: clamp(2rem, 5vw, 3rem);
+}
+.pdsb-generation {
+    margin-top: 2.4rem;
+}
+.pdsb-generation-title {
+    margin-bottom: 1rem;
+    padding: .55rem .8rem;
+    border-left: .3rem solid var(--pdsb-accent);
+    background: var(--pdsb-soft);
+    font-size: 1.2rem;
+}
+.pdsb-profile {
+    scroll-margin-top: 5rem;
+    margin: 0 0 1.4rem;
+    padding: 1.25rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .85rem;
+    break-inside: avoid;
+}
+.pdsb-profile-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+}
+.pdsb-profile-grid.has-photo {
+    grid-template-columns: minmax(7.5rem, 9.5rem) minmax(0, 1fr);
+}
+.pdsb-photo {
+    text-align: center;
+}
+.pdsb-photo img {
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+}
+.pdsb-profile h3 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.55rem;
+}
+.pdsb-life {
+    color: var(--pdsb-muted);
+    font-weight: 400;
+}
+.pdsb-relationship {
+    display: inline-block;
+    margin: .45rem 0 .8rem;
+    padding: .2rem .55rem;
+    border-radius: 999px;
+    background: var(--pdsb-soft);
+    color: var(--pdsb-accent);
+    font-size: .78rem;
+    font-weight: 700;
+}
+.pdsb-narrative p:last-child {
+    margin-bottom: 0;
+}
+.pdsb-story-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+    margin: .25rem 0 .9rem;
+    color: var(--pdsb-accent);
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+}
+.pdsb-story-source small {
+    color: var(--pdsb-muted);
+    font-size: .72rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.pdsb-cover-quote {
+    margin: .6rem 0 1rem;
+    padding: .75rem 1rem;
+    border-left: .25rem solid var(--pdsb-accent);
+    background: var(--pdsb-soft);
+    color: var(--pdsb-muted);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.05rem;
+    font-style: italic;
+}
+.pdsb-story-highlights,
+.pdsb-turning-points {
+    margin: 1rem 0;
+    padding: .85rem 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .7rem;
+    background: var(--pdsb-soft);
+}
+.pdsb-story-highlights h4,
+.pdsb-turning-points h4,
+.pdsb-life-story-chapter h4 {
+    margin: 0 0 .55rem;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.08rem;
+}
+.pdsb-story-highlights ul,
+.pdsb-turning-points ol {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+.pdsb-turning-points li {
+    margin-bottom: .45rem;
+}
+.pdsb-turning-points li:last-child {
+    margin-bottom: 0;
+}
+.pdsb-turning-points li span,
+.pdsb-turning-points li small {
+    display: block;
+}
+.pdsb-turning-points li small {
+    color: var(--pdsb-muted);
+}
+.pdsb-life-story-chapters {
+    margin-top: 1.1rem;
+}
+.pdsb-life-story-chapter {
+    padding: .9rem 0;
+    border-top: 1px solid var(--pdsb-border);
+}
+.pdsb-life-story-chapter:last-child {
+    padding-bottom: 0;
+}
+.pdsb-life-story-stage {
+    margin-bottom: .2rem;
+    color: var(--pdsb-accent);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.pdsb-life-story-subtitle,
+.pdsb-life-story-transition {
+    color: var(--pdsb-muted);
+}
+.pdsb-life-story-subtitle {
+    margin-bottom: .5rem;
+    font-style: italic;
+}
+.pdsb-life-story-transition {
+    margin-bottom: 0;
+    font-size: .92rem;
+}
+.pdsb-integration-note {
+    margin-top: .7rem;
+    font-size: .82rem;
+}
+.pdsb-family-books-config {
+    padding: 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-left: .3rem solid var(--pdsb-accent);
+    border-radius: .75rem;
+    background: var(--pdsb-soft);
+}
+.pdsb-family-book-material {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--pdsb-border);
+}
+.pdsb-family-book-material > h4 {
+    margin: 0 0 .35rem;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.08rem;
+}
+.pdsb-family-book-note {
+    color: var(--pdsb-muted);
+    font-size: .84rem;
+}
+.pdsb-family-book-reference {
+    margin: .8rem 0;
+    padding: .9rem 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .7rem;
+    background: color-mix(in srgb, var(--pdsb-paper) 94%, var(--pdsb-accent) 6%);
+    overflow: hidden;
+}
+.pdsb-family-book-reference::after {
+    content: "";
+    display: block;
+    clear: both;
+}
+.pdsb-family-book-reference header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem .45rem;
+}
+.pdsb-family-book-attribution {
+    margin: .2rem 0 .6rem;
+    color: var(--pdsb-muted);
+    font-size: .82rem;
+}
+.pdsb-family-book-reference blockquote {
+    margin: .6rem 0;
+    padding: .65rem .85rem;
+    border-left: .22rem solid var(--pdsb-accent);
+    background: var(--pdsb-paper);
+    font-family: Georgia, "Times New Roman", serif;
+}
+.pdsb-family-book-link {
+    font-weight: 600;
+}
+.pdsb-family-source-list {
+    display: grid;
+    gap: .8rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.pdsb-family-source-item {
+    padding: 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: .75rem;
+}
+.pdsb-family-source-profiles {
+    margin-top: .4rem;
+    color: var(--pdsb-muted);
+    font-size: .84rem;
+}
+.pdsb-silhouette {
+    object-position: center top;
+}
+.pdsb-family-summary {
+    margin-top: 1rem;
+    padding-top: .85rem;
+    border-top: 1px solid var(--pdsb-border);
+}
+.pdsb-family-summary summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.pdsb-family-summary ul {
+    margin: .7rem 0 0;
+}
+.pdsb-cross-reference {
+    background: var(--pdsb-soft);
+    border-style: dashed;
+}
+.pdsb-warning {
+    border-left: .35rem solid var(--bs-warning, #ffc107);
+}
+.pdsb-empty {
+    padding: 1.2rem;
+    border: 1px dashed var(--pdsb-border);
+    border-radius: .75rem;
+    color: var(--pdsb-muted);
+    text-align: center;
+}
+.pdsb-toolbar {
+    flex-wrap: wrap;
+}
+.pdsb-publishing-config {
+    padding: 1rem;
+    border: 1px solid var(--pdsb-border);
+    border-left: .3rem solid var(--pdsb-accent);
+    border-radius: .75rem;
+    background: color-mix(in srgb, var(--pdsb-paper) 96%, var(--pdsb-accent) 4%);
+}
+.pdsb-saved-editions {
+    padding: .85rem;
+    border: 1px dashed var(--pdsb-border);
+    border-radius: .7rem;
+    background: var(--pdsb-soft);
+}
+
+.pdsb-front-matter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+}
+.pdsb-front-matter-header {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--pdsb-border);
+}
+.pdsb-front-matter .pdsb-publication-meta {
+    margin-bottom: 0;
+}
+.pdsb-toc-meta {
+    color: var(--pdsb-muted);
+    font-size: .9rem;
+    text-align: right;
+}
+.pdsb-profile.is-compact {
+    padding: .9rem 1rem;
+}
+.pdsb-profile.is-compact .pdsb-profile-grid.has-photo {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    align-items: start;
+}
+.pdsb-profile.is-compact .pdsb-photo img {
+    width: 5rem;
+    height: 6rem;
+    object-fit: cover;
+}
+.pdsb-profile.is-compact h3 {
+    font-size: 1.3rem;
+}
+.pdsb-profile.is-compact .pdsb-relationship {
+    margin-bottom: .35rem;
+}
+.pdsb-compact-narrative p:last-child {
+    margin-bottom: 0;
+}
+.pdsb-profile-count-note {
+    margin-top: .75rem;
+    color: var(--pdsb-muted);
+    font-size: .9rem;
+}
+
+.pdsb-cover.pdsb-cover-heritage {
+    position: relative;
+    border: 1.2rem double color-mix(in srgb, var(--pdsb-accent) 55%, transparent);
+}
+.pdsb-cover.pdsb-cover-heritage::before,
+.pdsb-cover.pdsb-cover-heritage::after {
+    content: "";
+    position: absolute;
+    width: 3rem;
+    height: 3rem;
+    border-color: var(--pdsb-accent);
+    opacity: .55;
+}
+.pdsb-cover.pdsb-cover-heritage::before {
+    top: 1.1rem;
+    left: 1.1rem;
+    border-top: .2rem solid;
+    border-left: .2rem solid;
+}
+.pdsb-cover.pdsb-cover-heritage::after {
+    right: 1.1rem;
+    bottom: 1.1rem;
+    border-right: .2rem solid;
+    border-bottom: .2rem solid;
+}
+.pdsb-cover.pdsb-cover-modern {
+    align-items: flex-start;
+    padding-inline: clamp(2rem, 8vw, 6rem);
+    text-align: left;
+    background:
+        linear-gradient(120deg, color-mix(in srgb, var(--pdsb-accent) 88%, #111 12%) 0 42%, transparent 42%),
+        linear-gradient(145deg, var(--pdsb-soft), var(--pdsb-paper));
+}
+.pdsb-cover.pdsb-cover-modern h1,
+.pdsb-cover.pdsb-cover-modern .pdsb-kicker,
+.pdsb-cover.pdsb-cover-modern .pdsb-cover-primary {
+    max-width: 36%;
+    color: #fff;
+}
+.pdsb-cover.pdsb-cover-modern .pdsb-cover-rule {
+    margin-left: 0;
+    background: #fff;
+}
+.pdsb-cover.pdsb-cover-modern .pdsb-book-stats {
+    justify-content: flex-start;
+}
+.pdsb-cover.pdsb-cover-minimal {
+    background: var(--pdsb-paper);
+}
+.pdsb-cover.pdsb-cover-minimal .pdsb-book-stats,
+.pdsb-cover.pdsb-cover-minimal .pdsb-cover-rule {
+    display: none;
+}
+.pdsb-cover.pdsb-cover-portrait {
+    display: grid;
+    grid-template-columns: minmax(12rem, 19rem) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(2rem, 6vw, 5rem);
+    text-align: left;
+}
+.pdsb-cover.pdsb-cover-portrait .pdsb-cover-portrait-image img {
+    width: 100%;
+    max-height: 26rem;
+    object-fit: cover;
+    border-radius: .4rem;
+    box-shadow: 0 1rem 2rem rgba(0,0,0,.18);
+}
+.pdsb-cover.pdsb-cover-portrait .pdsb-cover-rule {
+    margin-left: 0;
+}
+.pdsb-cover.pdsb-cover-portrait .pdsb-book-stats {
+    justify-content: flex-start;
+}
+.pdsb-publication-details {
+    display: grid;
+    place-content: center;
+    min-height: 25rem;
+    text-align: center;
+}
+.pdsb-publication-meta {
+    margin: 1.5rem auto 0;
+    padding: 0;
+    list-style: none;
+    color: var(--pdsb-muted);
+}
+.pdsb-publication-meta li {
+    margin: .35rem 0;
+}
+.pdsb-dedication {
+    display: grid;
+    place-content: center;
+    min-height: 22rem;
+    text-align: center;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.2rem;
+    font-style: italic;
+    white-space: pre-line;
+}
+.pdsb-editorial-copy {
+    white-space: pre-line;
+}
+.pdsb-index-groups {
+    columns: 2 20rem;
+    column-gap: 2.5rem;
+}
+.pdsb-index-group {
+    break-inside: avoid;
+    margin-bottom: 1.3rem;
+}
+.pdsb-index-letter {
+    margin: 0 0 .55rem;
+    padding-bottom: .25rem;
+    border-bottom: 1px solid var(--pdsb-border);
+    color: var(--pdsb-accent);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.45rem;
+}
+.pdsb-index-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.pdsb-index-list li {
+    margin: .45rem 0;
+}
+.pdsb-index-context {
+    display: block;
+    color: var(--pdsb-muted);
+    font-size: .82rem;
+}
+.pdsb-place-mentions {
+    margin: .2rem 0 0;
+    padding-left: 1rem;
+    color: var(--pdsb-muted);
+    font-size: .84rem;
+}
+.pdsb-export-status {
+    align-self: center;
+    color: var(--pdsb-muted);
+    font-size: .82rem;
+}
+
+.pdsb-config > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+    list-style: none;
+}
+.pdsb-config > summary::-webkit-details-marker { display: none; }
+.pdsb-config-summary-action {
+    flex: 0 0 auto;
+    color: var(--pdsb-accent);
+    font-size: .85rem;
+    font-weight: 700;
+}
+.pdsb-config[open] .pdsb-config-summary-action { font-size: 0; }
+.pdsb-config[open] .pdsb-config-summary-action::after { content: "Hide settings"; font-size: .85rem; }
+.pdsb-book-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: 70rem;
+    margin: 1.25rem auto .5rem;
+    padding: 1rem 1.2rem;
+    border-left: .3rem solid var(--pdsb-accent);
+    background: var(--pdsb-soft);
+}
+.pdsb-toolbar {
+    justify-content: space-between;
+    align-items: center;
+}
+.pdsb-toolbar-links,
+.pdsb-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+}
+.pdsb-chapter-jump { width: min(22rem, 100%); }
+.pdsb-collapsible-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.pdsb-section-toggle {
+    flex: 0 0 auto;
+    margin-top: .15rem;
+    border: 1px solid var(--pdsb-border);
+    border-radius: 999px;
+    padding: .25rem .7rem;
+    background: var(--pdsb-paper);
+    color: var(--pdsb-accent);
+    font-size: .78rem;
+    font-weight: 700;
+}
+.pdsb-section-toggle:hover,
+.pdsb-section-toggle:focus { background: var(--pdsb-soft); }
+.pdsb-collapsible-body[hidden] { display: none; }
+.pdsb-chapter.is-screen-collapsed {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--pdsb-border);
+}
+.pdsb-chapter.is-screen-collapsed .pdsb-chapter-heading,
+.pdsb-chapter.is-screen-collapsed .pdsb-collapsible-heading { margin-bottom: 0; }
+.pdsb-preview-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    background: #dfe4e7;
+    color: #222;
+}
+.pdsb-preview-overlay[hidden] { display: none !important; }
+.pdsb-preview-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid #bbc3c8;
+    background: #fff;
+    box-shadow: 0 .2rem .8rem rgba(0,0,0,.12);
+}
+.pdsb-preview-toolbar > div:first-child span { margin-left: .75rem; }
+.pdsb-preview-scroll {
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 2rem;
+}
+.pdsb-preview-mount {
+    min-height: 100%;
+    transform-origin: top left;
+}
+.pdsb-preview-book {
+    --pdsb-preview-width: 210mm;
+    --pdsb-preview-height: 297mm;
+    width: var(--pdsb-preview-width) !important;
+    height: var(--pdsb-preview-height) !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    overflow: visible !important;
+    column-width: var(--pdsb-preview-width);
+    column-gap: 24px;
+    column-fill: auto;
+}
+.pdsb-preview-book.pdsb-preview-letter {
+    --pdsb-preview-width: 215.9mm;
+    --pdsb-preview-height: 279.4mm;
+}
+.pdsb-preview-book > .pdsb-page {
+    width: var(--pdsb-preview-width) !important;
+    min-height: var(--pdsb-preview-height) !important;
+    padding: 13mm 13mm 16mm !important;
+    box-sizing: border-box !important;
+    background: #fff !important;
+    box-shadow: 0 .3rem 1.2rem rgba(0,0,0,.2);
+    break-before: column;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+.pdsb-preview-book > .pdsb-cover {
+    height: var(--pdsb-preview-height) !important;
+    min-height: var(--pdsb-preview-height) !important;
+}
+.pdsb-preview-book .pdsb-chapter { border-top: 0; }
+.pdsb-preview-book .pdsb-profile {
+    break-inside: auto;
+    page-break-inside: auto;
+}
+.pdsb-preview-book .pdsb-profile.is-compact,
+.pdsb-preview-book .pdsb-story-highlights,
+.pdsb-preview-book .pdsb-turning-points,
+.pdsb-preview-book .pdsb-family-book-reference {
+    break-inside: avoid-column;
+}
+.pdsb-preview-book .pdsb-chapter-heading,
+.pdsb-preview-book .pdsb-generation-title,
+.pdsb-preview-book .pdsb-profile h3 {
+    break-after: avoid-column;
+}
+.pdsb-preview-book .pdsb-section-toggle { display: none !important; }
+.pdsb-preview-book .pdsb-collapsible-body[hidden] { display: block !important; }
+body.pdsb-preview-open { overflow: hidden !important; }
+
+@media (max-width: 767.98px) {
+    .pdsb-cover.pdsb-cover-modern {
+        background: linear-gradient(145deg, var(--pdsb-soft), var(--pdsb-paper));
+    }
+    .pdsb-cover.pdsb-cover-modern h1,
+    .pdsb-cover.pdsb-cover-modern .pdsb-kicker,
+    .pdsb-cover.pdsb-cover-modern .pdsb-cover-primary {
+        max-width: none;
+        color: inherit;
+    }
+    .pdsb-cover.pdsb-cover-modern .pdsb-cover-rule {
+        background: var(--pdsb-accent);
+    }
+    .pdsb-cover.pdsb-cover-portrait {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+    .pdsb-cover.pdsb-cover-portrait .pdsb-cover-portrait-image img {
+        max-width: 12rem;
+    }
+    .pdsb-cover.pdsb-cover-portrait .pdsb-cover-rule {
+        margin-left: auto;
+    }
+    .pdsb-cover.pdsb-cover-portrait .pdsb-book-stats {
+        justify-content: center;
+    }
+}
+@media (max-width: 575.98px) {
+    .pdsb-profile-grid.has-photo {
+        grid-template-columns: 1fr;
+    }
+    .pdsb-photo img {
+        max-width: 9rem;
+    }
+    .pdsb-toolbar {
+        position: static;
+    }
+    .pdsb-book-heading,
+    .pdsb-preview-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .pdsb-toolbar-links,
+    .pdsb-toolbar-actions { width: 100%; }
+    .pdsb-chapter-jump { width: 100%; }
+}
+@media print {
+    @page {
+        size: <?= $page_size === 'Letter' ? 'Letter' : 'A4' ?>;
+        margin: 13mm 13mm 16mm;
+    }
+    html,
+    body {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+    body {
+        font-size: 10.5pt;
+        line-height: 1.42;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .wt-global-header,
+    .wt-global-footer,
+    .pdsb-config,
+    .pdsb-toolbar,
+    .pdsb-book-heading,
+    .pdsb-preview-overlay,
+    .pdsb-section-toggle,
+    .pdsb-no-print,
+    nav,
+    footer {
+        display: none !important;
+    }
+    :root {
+        --pdsb-print-width: <?= $page_size === 'Letter' ? '189.9mm' : '184mm' ?>;
+    }
+    main,
+    .wt-main-container,
+    .wt-main-container > div,
+    .container,
+    .container-sm,
+    .container-md,
+    .container-lg,
+    .container-xl,
+    .container-xxl,
+    .container-fluid,
+    .pdsb-shell {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        box-sizing: border-box !important;
+        overflow: visible !important;
+        transform: none !important;
+        zoom: 1 !important;
+    }
+    .pdsb-book {
+        width: var(--pdsb-print-width) !important;
+        min-width: var(--pdsb-print-width) !important;
+        max-width: var(--pdsb-print-width) !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        box-sizing: border-box !important;
+        overflow: visible !important;
+        transform: none !important;
+        zoom: 1 !important;
+    }
+    .pdsb-page {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        box-sizing: border-box !important;
+        overflow: visible !important;
+    }
+    .pdsb-profile,
+    .pdsb-profile-grid,
+    .pdsb-profile-grid > div,
+    .pdsb-life-story-chapter,
+    .pdsb-story-highlights,
+    .pdsb-turning-points,
+    .pdsb-family-book-reference,
+    .pdsb-index-groups,
+    .pdsb-index-group {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    .pdsb-book .row {
+        --bs-gutter-x: 0;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+    .pdsb-book [class*="col-"] {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+    .pdsb-book img,
+    .pdsb-book svg,
+    .pdsb-book table,
+    .pdsb-book blockquote {
+        max-width: 100% !important;
+    }
+    .pdsb-book p,
+    .pdsb-book li,
+    .pdsb-book h1,
+    .pdsb-book h2,
+    .pdsb-book h3,
+    .pdsb-book h4,
+    .pdsb-book span,
+    .pdsb-book a {
+        max-width: 100% !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        overflow-wrap: anywhere;
+        word-break: normal;
+    }
+    .pdsb-cover {
+        min-height: <?= $page_size === 'Letter' ? '244mm' : '260mm' ?>;
+        height: <?= $page_size === 'Letter' ? '244mm' : '260mm' ?>;
+        padding: 12mm !important;
+        break-after: page;
+        box-sizing: border-box;
+    }
+    .pdsb-cover h1 {
+        max-width: 160mm;
+        font-size: 31pt;
+        line-height: 1.06;
+    }
+    .pdsb-book-stats {
+        width: 100%;
+        max-width: 164mm;
+        margin: 9mm auto 0;
+        gap: 3mm;
+    }
+    .pdsb-stat {
+        flex: 1 1 32mm;
+        min-width: 0;
+        max-width: 38mm;
+        padding: 2.5mm 2mm;
+    }
+    .pdsb-stat strong { font-size: 13pt; }
+    .pdsb-stat span { font-size: 7.5pt; line-height: 1.2; }
+    .pdsb-front-matter {
+        min-height: <?= $page_size === 'Letter' ? '244mm' : '260mm' ?>;
+        padding: 5mm 0 0 !important;
+        break-after: page;
+        align-content: start;
+        box-sizing: border-box;
+    }
+    .pdsb-front-matter-header {
+        padding-bottom: 4mm;
+    }
+    .pdsb-dedication {
+        min-height: <?= $page_size === 'Letter' ? '244mm' : '260mm' ?>;
+        padding: 18mm 8mm !important;
+        break-after: page;
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+    }
+    .pdsb-dedication > div {
+        width: 100%;
+        max-width: 150mm;
+        margin: auto;
+    }
+    details > * { display: block !important; }
+    details summary { display: none !important; }
+    .pdsb-collapsible-body[hidden] { display: block !important; }
+    .pdsb-page { padding-top: 0; padding-bottom: 0; }
+    .pdsb-section-title {
+        margin-bottom: 4mm;
+        font-size: 19pt;
+        line-height: 1.15;
+    }
+    .pdsb-toc li {
+        grid-template-columns: 7mm minmax(0, 1fr) auto;
+        gap: 2mm;
+        margin: 2.2mm 0;
+        break-inside: avoid;
+    }
+    .pdsb-toc-dots { display: none; }
+    .pdsb-toc-meta {
+        max-width: 42mm;
+        font-size: 8.5pt;
+        white-space: normal;
+    }
+    .pdsb-chapter {
+        padding-top: 5mm;
+        break-before: page;
+        border-top: 0;
+    }
+    .pdsb-chapter-heading {
+        display: grid;
+        grid-template-columns: 24mm minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 4mm;
+        width: 100%;
+        margin-bottom: 6mm;
+        break-after: avoid-page;
+    }
+    .pdsb-chapter-heading > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .pdsb-branch-title {
+        margin: 0;
+        font-size: 24pt;
+        line-height: 1.08;
+        overflow-wrap: anywhere;
+        word-break: normal;
+    }
+    .pdsb-generation { margin-top: 6mm; }
+    .pdsb-generation-title {
+        margin: 0 0 3.5mm;
+        padding: 1.7mm 0 1.2mm;
+        border: 0;
+        border-top: .6pt solid var(--pdsb-border);
+        border-bottom: .6pt solid var(--pdsb-border);
+        background: transparent;
+        font-size: 13pt;
+        break-after: avoid-page;
+    }
+    .pdsb-profile {
+        margin: 0 0 5mm;
+        padding: 0 0 4mm;
+        border: 0;
+        border-bottom: .6pt solid var(--pdsb-border);
+        border-radius: 0;
+        box-shadow: none;
+        break-inside: auto;
+        page-break-inside: auto;
+    }
+    .pdsb-profile.is-compact {
+        min-height: 20mm;
+        margin-bottom: 2mm;
+        padding-bottom: 2mm;
+        break-inside: avoid-page;
+    }
+    .pdsb-cross-reference {
+        padding: 3mm !important;
+        background: var(--pdsb-soft);
+        break-inside: avoid-page;
+    }
+    .pdsb-profile-grid,
+    .pdsb-profile-grid.has-photo,
+    .pdsb-profile.is-compact .pdsb-profile-grid.has-photo {
+        display: block;
+    }
+    .pdsb-photo {
+        float: left;
+        width: 27mm !important;
+        max-width: 27mm !important;
+        margin: 0 4mm 2.5mm 0;
+        break-inside: avoid;
+    }
+    .pdsb-photo img {
+        width: 27mm !important;
+        height: 33mm !important;
+        object-fit: cover;
+    }
+    .pdsb-profile.is-compact .pdsb-photo {
+        width: 16mm !important;
+        max-width: 16mm !important;
+        margin-right: 3mm;
+    }
+    .pdsb-profile.is-compact .pdsb-photo img {
+        width: 16mm !important;
+        height: 19mm !important;
+    }
+    .pdsb-profile::after {
+        content: "";
+        display: block;
+        clear: both;
+    }
+    .pdsb-profile h3 {
+        font-size: 14.5pt;
+        line-height: 1.15;
+        break-after: avoid-page;
+    }
+    .pdsb-profile.is-compact h3 { font-size: 12.5pt; }
+    .pdsb-relationship {
+        margin: 1mm 0 2mm;
+        padding: 0;
+        background: transparent;
+        font-size: 7.8pt;
+    }
+    .pdsb-story-source { display: none !important; }
+    .pdsb-story-highlights,
+    .pdsb-turning-points,
+    .pdsb-family-book-reference,
+    .pdsb-family-summary li {
+        break-inside: avoid-page;
+    }
+    .pdsb-life-story-chapter {
+        break-inside: auto;
+        page-break-inside: auto;
+    }
+    .pdsb-life-story-chapter h4,
+    .pdsb-life-story-stage,
+    .pdsb-life-story-subtitle {
+        break-after: avoid-page;
+        page-break-after: avoid;
+    }
+    .pdsb-story-highlights,
+    .pdsb-turning-points {
+        margin: 3mm 0;
+        padding: 3mm 4mm;
+        border-radius: 0;
+    }
+    .pdsb-life-story-chapter { padding: 2.5mm 0; }
+    .pdsb-life-story-stage { font-size: 7pt; }
+    .pdsb-life-story-transition { font-size: 8.5pt; }
+    .pdsb-family-book-note { display: none; }
+    .pdsb-family-book-reference { padding: 3mm 4mm; border-radius: 0; }
+    .pdsb-index-groups { columns: 3; column-gap: 6mm; }
+    .pdsb-index-group { break-inside: avoid-column; }
+    .pdsb-family-book-link { display: none !important; }
+    a { color: inherit !important; text-decoration: none !important; }
+}
+</style>
+
+<div class="pdsb-shell">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pdsb-no-print">
+        <div>
+            <h1 class="mb-1"><?= e($title) ?></h1>
+            <p class="text-muted mb-0"><?= e(I18N::translate('Build a readable family history organised through the children of a selected ancestor.')) ?></p>
+        </div>
+    </div>
+
+    <?php if ($error !== '') : ?>
+        <div class="alert alert-danger pdsb-no-print" role="alert"><?= e($error) ?></div>
+    <?php endif ?>
+
+    <details class="pdsb-config pdsb-no-print" id="pdsb-builder" aria-labelledby="pdsb-builder-title" <?= $book === null || $error !== '' ? 'open' : '' ?>>
+        <summary class="pdsb-config-header">
+            <span>
+                <span id="pdsb-builder-title" class="h4 mb-1 d-block"><?= e($book === null ? I18N::translate('Create a descendant book') : I18N::translate('Edit book settings')) ?></span>
+                <span class="text-muted d-block"><?= e(I18N::translate('Choose the founding ancestor, the depth of the book and the branches to include.')) ?></span>
+            </span>
+            <span class="pdsb-config-summary-action" aria-hidden="true"><?= e(I18N::translate('Show settings')) ?></span>
+        </summary>
+        <div class="pdsb-config-body">
+            <form method="get" action="<?= e($base_url) ?>" id="pdsb-form" autocomplete="off">
+                <div class="row g-3">
+                    <div class="col-lg-7">
+                        <label for="pdsb-person" class="form-label fw-semibold"><?= e(I18N::translate('Founding ancestor')) ?></label>
+                        <div class="pdsb-person-picker">
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="pdsb-person"
+                                name="person"
+                                value="<?= e($person instanceof \Fisharebest\Webtrees\Individual ? trim(strip_tags($person->fullName())) . (($book['root_life'] ?? '') !== '' ? ' (' . (string) $book['root_life'] . ')' : '') . ' [' . $person->xref() . ']' : $person_query) ?>"
+                                placeholder="<?= e(I18N::translate('Start typing a name')) ?>"
+                                aria-describedby="pdsb-person-help"
+                            >
+                            <input type="hidden" name="xref" id="pdsb-xref" value="<?= e($xref) ?>">
+                            <div id="pdsb-suggestions" class="pdsb-suggestions d-none" role="listbox"></div>
+                        </div>
+                        <div id="pdsb-person-help" class="form-text"><?= e(I18N::translate('Only people visible under the current webtrees privacy rules will be available.')) ?></div>
+                    </div>
+                    <div class="col-lg-5">
+                        <label for="pdsb-generations" class="form-label fw-semibold"><?= e(I18N::translate('Descendant generations')) ?></label>
+                        <select class="form-select" id="pdsb-generations" name="generations">
+                            <?php for ($number = 1; $number <= 8; $number++) : ?>
+                                <option value="<?= $number ?>" <?= $number === $generations ? 'selected' : '' ?>>
+                                    <?= e(I18N::plural('%s generation', '%s generations', $number, I18N::number($number))) ?>
+                                </option>
+                            <?php endfor ?>
+                        </select>
+                        <div class="form-text"><?= e(I18N::translate('Generation 1 is the founding ancestor’s children.')) ?></div>
+                    </div>
+                </div>
+
+                <div class="pdsb-options-grid mt-3">
+                    <div class="pdsb-option-card">
+                        <input type="hidden" name="include_spouses" value="0">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="include_spouses" value="1" id="pdsb-spouses" <?= $include_spouses ? 'checked' : '' ?>>
+                            <label class="form-check-label fw-semibold" for="pdsb-spouses"><?= e(I18N::translate('Include partners and family summaries')) ?></label>
+                        </div>
+                    </div>
+                    <div class="pdsb-option-card">
+                        <input type="hidden" name="include_media" value="0">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="include_media" value="1" id="pdsb-media" <?= $include_media ? 'checked' : '' ?>>
+                            <label class="form-check-label fw-semibold" for="pdsb-media"><?= e(I18N::translate('Include each person’s primary image')) ?></label>
+                        </div>
+                    </div>
+                    <div class="pdsb-option-card">
+                        <label for="pdsb-detail" class="form-label fw-semibold mb-1"><?= e(I18N::translate('Profile detail')) ?></label>
+                        <select class="form-select form-select-sm" id="pdsb-detail" name="profile_detail">
+                            <option value="life_story" <?= $profile_detail === 'life_story' ? 'selected' : '' ?>><?= e(I18N::translate('Life Story chapters (Potts Biography)')) ?></option>
+                            <option value="standard" <?= $profile_detail === 'standard' ? 'selected' : '' ?>><?= e(I18N::translate('Standard narrative')) ?></option>
+                            <option value="brief" <?= $profile_detail === 'brief' ? 'selected' : '' ?>><?= e(I18N::translate('Brief family outline')) ?></option>
+                        </select>
+                        <div class="pdsb-integration-note <?= $life_story_available ? 'text-success' : 'text-muted' ?>">
+                            <?php if ($life_story_available) : ?>
+                                <?= e(I18N::translate('Potts Biography integration is available.')) ?>
+                            <?php else : ?>
+                                <?= e(I18N::translate('Potts Biography is not active. Life Story mode will use the built-in narrative fallback.')) ?>
+                            <?php endif ?>
+                        </div>
+                    </div>
+                    <div class="pdsb-option-card">
+                        <label for="pdsb-profile-layout" class="form-label fw-semibold mb-1"><?= e(I18N::translate('Profile layout')) ?></label>
+                        <select class="form-select form-select-sm" id="pdsb-profile-layout" name="profile_layout">
+                            <option value="automatic" <?= $profile_layout === 'automatic' ? 'selected' : '' ?>><?= e(I18N::translate('Automatic: full stories and compact outlines')) ?></option>
+                            <option value="full" <?= $profile_layout === 'full' ? 'selected' : '' ?>><?= e(I18N::translate('Full story for every person')) ?></option>
+                            <option value="compact" <?= $profile_layout === 'compact' ? 'selected' : '' ?>><?= e(I18N::translate('Compact profiles except the founder')) ?></option>
+                        </select>
+                        <div class="pdsb-integration-note text-muted"><?= e(I18N::translate('Automatic mode keeps detailed lives as biographies and condenses people with only a few facts.')) ?></div>
+                    </div>
+                </div>
+
+                <section class="pdsb-family-books-config mt-3" aria-labelledby="pdsb-family-books-title">
+                    <input type="hidden" name="include_family_books" value="0">
+                    <div class="form-check">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            name="include_family_books"
+                            value="1"
+                            id="pdsb-family-books"
+                            <?= $include_family_books ? 'checked' : '' ?>
+                        >
+                        <label class="form-check-label fw-semibold" for="pdsb-family-books" id="pdsb-family-books-title">
+                            <?= e(I18N::translate('Include material from Potts Family Books')) ?>
+                        </label>
+                    </div>
+                    <div class="pdsb-integration-note <?= $family_books_available ? 'text-success' : 'text-muted' ?>">
+                        <?php if ($family_books_available && $family_books_link_available) : ?>
+                            <?= e(I18N::translate('The Potts Family Books catalogue is available and original chapter links can be included.')) ?>
+                        <?php elseif ($family_books_available) : ?>
+                            <?= e(I18N::translate('The Potts Family Books catalogue is available. References can be shown, but the Family Books page route was not found.')) ?>
+                        <?php else : ?>
+                            <?= e(I18N::translate('No Potts Family Books catalogue was found. The descendant book will still build normally.')) ?>
+                        <?php endif ?>
+                    </div>
+
+                    <div class="pdsb-options-grid mt-3">
+                        <div class="pdsb-option-card">
+                            <label for="pdsb-family-book-mode" class="form-label fw-semibold mb-1"><?= e(I18N::translate('Family book material')) ?></label>
+                            <select class="form-select form-select-sm" id="pdsb-family-book-mode" name="family_book_mode">
+                                <option value="excerpts" <?= $family_book_mode === 'excerpts' ? 'selected' : '' ?>><?= e(I18N::translate('References with attributed excerpts')) ?></option>
+                                <option value="references" <?= $family_book_mode === 'references' ? 'selected' : '' ?>><?= e(I18N::translate('References only')) ?></option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0"><?= e(I18N::translate('Family Books photographs are not copied into the generated story. Person portraits come only from visible media linked to that person’s GEDCOM record, with the Potts Modern silhouette used when necessary.')) ?></p>
+                </section>
+
+                <section class="pdsb-publishing-config mt-3" aria-labelledby="pdsb-publishing-title">
+                    <h3 id="pdsb-publishing-title" class="h6 mb-1"><?= e(I18N::translate('Publishing options')) ?></h3>
+                    <p class="small text-muted mb-3"><?= e(I18N::translate('Add publication details, choose the printed appearance and create reader-friendly indexes. These details do not alter the family tree.')) ?></p>
+
+                    <div class="row g-3">
+                        <div class="col-lg-7">
+                            <label for="pdsb-publication-title" class="form-label fw-semibold"><?= e(I18N::translate('Publication title')) ?></label>
+                            <input type="text" class="form-control" id="pdsb-publication-title" name="publication_title" value="<?= e($publication_title) ?>" maxlength="160" placeholder="<?= e(I18N::translate('Leave blank to use The Descendants of…')) ?>">
+                        </div>
+                        <div class="col-lg-5">
+                            <label for="pdsb-edition-label" class="form-label fw-semibold"><?= e(I18N::translate('Edition')) ?></label>
+                            <input type="text" class="form-control" id="pdsb-edition-label" name="edition_label" value="<?= e($edition_label) ?>" maxlength="100" placeholder="<?= e(I18N::translate('Digital edition')) ?>">
+                        </div>
+                        <div class="col-12">
+                            <label for="pdsb-publication-subtitle" class="form-label fw-semibold"><?= e(I18N::translate('Subtitle')) ?></label>
+                            <input type="text" class="form-control" id="pdsb-publication-subtitle" name="publication_subtitle" value="<?= e($publication_subtitle) ?>" maxlength="240" placeholder="<?= e(I18N::translate('Optional family, place or date-range description')) ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-cover-style" class="form-label fw-semibold"><?= e(I18N::translate('Cover design')) ?></label>
+                            <select class="form-select" id="pdsb-cover-style" name="cover_style">
+                                <option value="heritage" <?= $cover_style === 'heritage' ? 'selected' : '' ?>><?= e(I18N::translate('Heritage book')) ?></option>
+                                <option value="portrait" <?= $cover_style === 'portrait' ? 'selected' : '' ?>><?= e(I18N::translate('Founding ancestor portrait')) ?></option>
+                                <option value="modern" <?= $cover_style === 'modern' ? 'selected' : '' ?>><?= e(I18N::translate('Modern feature cover')) ?></option>
+                                <option value="minimal" <?= $cover_style === 'minimal' ? 'selected' : '' ?>><?= e(I18N::translate('Minimal')) ?></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-page-size" class="form-label fw-semibold"><?= e(I18N::translate('Print page size')) ?></label>
+                            <select class="form-select" id="pdsb-page-size" name="page_size">
+                                <option value="A4" <?= $page_size === 'A4' ? 'selected' : '' ?>>A4</option>
+                                <option value="Letter" <?= $page_size === 'Letter' ? 'selected' : '' ?>><?= e(I18N::translate('US Letter')) ?></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-editor-name" class="form-label fw-semibold"><?= e(I18N::translate('Editor or compiler')) ?></label>
+                            <input type="text" class="form-control" id="pdsb-editor-name" name="editor_name" value="<?= e($editor_name) ?>" maxlength="120">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-contributors" class="form-label fw-semibold"><?= e(I18N::translate('Contributors')) ?></label>
+                            <textarea class="form-control" id="pdsb-contributors" name="contributors" rows="2" maxlength="1500" placeholder="<?= e(I18N::translate('One name per line or separated by commas')) ?>"><?= e($contributors_text) ?></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-dedication-field" class="form-label fw-semibold"><?= e(I18N::translate('Dedication')) ?></label>
+                            <textarea class="form-control" id="pdsb-dedication-field" name="dedication" rows="3" maxlength="1500" placeholder="<?= e(I18N::translate('Optional dedication page')) ?>"><?= e($dedication) ?></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pdsb-editor-notes-field" class="form-label fw-semibold"><?= e(I18N::translate('Editor’s notes')) ?></label>
+                            <textarea class="form-control" id="pdsb-editor-notes-field" name="editor_notes" rows="3" maxlength="4000" placeholder="<?= e(I18N::translate('Optional notes about scope, evidence or editorial decisions')) ?>"><?= e($editor_notes) ?></textarea>
+                        </div>
+                    </div>
+
+                    <div class="pdsb-options-grid mt-3">
+                        <div class="pdsb-option-card">
+                            <input type="hidden" name="include_name_index" value="0">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_name_index" value="1" id="pdsb-include-name-index" <?= $include_name_index ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold" for="pdsb-include-name-index"><?= e(I18N::translate('Include name index')) ?></label>
+                            </div>
+                        </div>
+                        <div class="pdsb-option-card">
+                            <input type="hidden" name="include_place_index" value="0">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="include_place_index" value="1" id="pdsb-include-place-index" <?= $include_place_index ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold" for="pdsb-include-place-index"><?= e(I18N::translate('Include place index')) ?></label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pdsb-saved-editions mt-3" aria-labelledby="pdsb-saved-editions-title">
+                        <h4 id="pdsb-saved-editions-title" class="h6 mb-1"><?= e(I18N::translate('Saved edition settings')) ?></h4>
+                        <p class="small text-muted mb-2"><?= e(I18N::translate('Save this form as a reusable publishing preset in this browser. No family information or generated book text is written to the server.')) ?></p>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-lg-4">
+                                <label for="pdsb-preset-name" class="form-label small"><?= e(I18N::translate('Preset name')) ?></label>
+                                <input type="text" class="form-control form-control-sm" id="pdsb-preset-name" maxlength="80" placeholder="<?= e(I18N::translate('e.g. Potts family complete edition')) ?>">
+                            </div>
+                            <div class="col-lg-4">
+                                <label for="pdsb-preset-select" class="form-label small"><?= e(I18N::translate('Saved presets')) ?></label>
+                                <select class="form-select form-select-sm" id="pdsb-preset-select">
+                                    <option value=""><?= e(I18N::translate('No saved presets')) ?></option>
+                                </select>
+                            </div>
+                            <div class="col-lg-4 d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="pdsb-preset-save"><?= e(I18N::translate('Save settings')) ?></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-preset-load"><?= e(I18N::translate('Load')) ?></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="pdsb-preset-delete"><?= e(I18N::translate('Delete')) ?></button>
+                            </div>
+                        </div>
+                        <div id="pdsb-preset-status" class="form-text mt-2" aria-live="polite"></div>
+                    </div>
+                </section>
+
+                <?php if ($branch_options !== []) : ?>
+                    <fieldset class="pdsb-branch-picker mt-3">
+                        <input type="hidden" name="branch_filter" value="1">
+                        <legend class="h6 mb-1"><?= e(I18N::translate('Family branches')) ?></legend>
+                        <p class="small text-muted mb-2"><?= e(I18N::translate('Select the children whose descendant branches should become chapters. Leave every branch selected to create the complete available book.')) ?></p>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-select-all"><?= e(I18N::translate('Select all')) ?></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-clear-all"><?= e(I18N::translate('Clear all')) ?></button>
+                        </div>
+                        <div class="pdsb-branch-list">
+                            <?php foreach ($branch_options as $option) : ?>
+                                <?php $checked = !$branch_filter_submitted || isset($selected_lookup[(string) $option['xref']]); ?>
+                                <div class="form-check">
+                                    <input
+                                        class="form-check-input pdsb-branch-checkbox"
+                                        type="checkbox"
+                                        name="branches[]"
+                                        value="<?= e((string) $option['xref']) ?>"
+                                        id="pdsb-branch-<?= e((string) $option['xref']) ?>"
+                                        <?= $checked ? 'checked' : '' ?>
+                                    >
+                                    <label class="form-check-label" for="pdsb-branch-<?= e((string) $option['xref']) ?>">
+                                        <?= $option['name_html'] ?>
+                                        <?php if ((string) $option['life'] !== '') : ?>
+                                            <span class="text-muted">(<?= e((string) $option['life']) ?>)</span>
+                                        <?php endif ?>
+                                    </label>
+                                </div>
+                            <?php endforeach ?>
+                        </div>
+                    </fieldset>
+                <?php endif ?>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="submit" class="btn btn-primary"><?= e(I18N::translate('Build descendant book')) ?></button>
+                    <a class="btn btn-outline-secondary" href="<?= e($base_url) ?>"><?= e(I18N::translate('Start again')) ?></a>
+                </div>
+                <p class="form-text mt-2 mb-0"><?= e(I18N::translate('This release limits a book to %s individual profiles so that very large descendant trees remain manageable.', I18N::number($max_profiles))) ?></p>
+            </form>
+        </div>
+    </details>
+
+    <?php if ($book !== null) : ?>
+        <div class="pdsb-book-heading pdsb-no-print">
+            <div>
+                <div class="pdsb-kicker mb-1"><?= e(I18N::translate('Generated edition')) ?></div>
+                <h2 class="h4 mb-1"><?= e((string) $book['title']) ?></h2>
+                <p class="text-muted mb-0"><?= e(I18N::plural('%s profile', '%s profiles', (int) $book['profile_count'], I18N::number((int) $book['profile_count']))) ?> · <?= e(I18N::plural('%s branch', '%s branches', (int) $book['branch_count'], I18N::number((int) $book['branch_count']))) ?></p>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-edit-settings"><?= e(I18N::translate('Edit book settings')) ?></button>
+        </div>
+
+        <nav class="pdsb-toolbar pdsb-no-print" aria-label="<?= e(I18N::translate('Book navigation')) ?>">
+            <div class="pdsb-toolbar-links">
+                <a class="btn btn-sm btn-outline-secondary" href="#pdsb-cover"><?= e(I18N::translate('Cover')) ?></a>
+                <a class="btn btn-sm btn-outline-secondary" href="#pdsb-contents"><?= e(I18N::translate('Contents')) ?></a>
+                <a class="btn btn-sm btn-outline-secondary" href="#pdsb-founder"><?= e(I18N::translate('Chapters')) ?></a>
+                <?php if ((int) ($book['family_book_source_count'] ?? 0) > 0) : ?>
+                    <a class="btn btn-sm btn-outline-secondary" href="#pdsb-family-book-sources"><?= e(I18N::translate('Sources')) ?></a>
+                <?php endif ?>
+                <?php if ((int) ($book['name_index_count'] ?? 0) > 0) : ?>
+                    <a class="btn btn-sm btn-outline-secondary" href="#pdsb-name-index"><?= e(I18N::translate('Name index')) ?></a>
+                <?php endif ?>
+                <?php if ((int) ($book['place_index_count'] ?? 0) > 0) : ?>
+                    <a class="btn btn-sm btn-outline-secondary" href="#pdsb-place-index"><?= e(I18N::translate('Place index')) ?></a>
+                <?php endif ?>
+                <select class="form-select form-select-sm pdsb-chapter-jump" id="pdsb-chapter-jump" aria-label="<?= e(I18N::translate('Jump to a chapter')) ?>">
+                    <option value=""><?= e(I18N::translate('Jump to chapter…')) ?></option>
+                    <option value="pdsb-founder"><?= e(I18N::translate('Chapter 1 — The founding ancestor')) ?></option>
+                    <?php foreach ($book['branches'] as $branch_index => $branch) : ?>
+                        <option value="<?= e((string) $branch['anchor']) ?>"><?= e(I18N::translate('Chapter %s — %s', I18N::number($branch_index + 2), (string) $branch['title'])) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </div>
+            <div class="pdsb-toolbar-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-collapse-sections"><?= e(I18N::translate('Collapse sections')) ?></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-expand-sections"><?= e(I18N::translate('Expand sections')) ?></button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="pdsb-preview-book"><?= e(I18N::translate('Paged preview')) ?></button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="pdsb-download-html"><?= e(I18N::translate('Download HTML')) ?></button>
+                <button type="button" class="btn btn-sm btn-primary" id="pdsb-print-book"><?= e(I18N::translate('Print or save PDF')) ?></button>
+                <span id="pdsb-export-status" class="pdsb-export-status" aria-live="polite"></span>
+            </div>
+        </nav>
+
+        <?php if ((bool) $book['truncated']) : ?>
+            <div class="alert alert-warning pdsb-warning pdsb-no-print">
+                <strong><?= e(I18N::translate('The book reached its current size limit.')) ?></strong>
+                <?= e(I18N::translate('Only the first %s profiles were included. Reduce the number of generations or select fewer branches to produce a complete book.', I18N::number((int) $book['max_profiles']))) ?>
+            </div>
+        <?php endif ?>
+
+        <?php if ((string) ($book['story_mode'] ?? '') === 'life_story') : ?>
+            <?php if ((int) ($book['life_story_profile_count'] ?? 0) > 0) : ?>
+                <div class="alert alert-success pdsb-no-print">
+                    <strong><?= e(I18N::translate('Potts Biography integration is active.')) ?></strong>
+                    <?= e(I18N::plural(
+                        'One profile was expanded using its Life Story chapters.',
+                        '%s profiles were expanded using their Life Story chapters.',
+                        (int) $book['life_story_profile_count'],
+                        I18N::number((int) $book['life_story_profile_count'])
+                    )) ?>
+                </div>
+            <?php else : ?>
+                <div class="alert alert-info pdsb-no-print">
+                    <strong><?= e(I18N::translate('The built-in narrative fallback was used.')) ?></strong>
+                    <?= e(I18N::translate('Potts Biography was not available to this book, so no descendant profiles were omitted.')) ?>
+                </div>
+            <?php endif ?>
+        <?php endif ?>
+
+        <?php if ((bool) ($book['family_books_enabled'] ?? false)) : ?>
+            <?php if ((int) ($book['family_book_reference_count'] ?? 0) > 0) : ?>
+                <div class="alert alert-success pdsb-no-print">
+                    <strong><?= e(I18N::translate('Potts Family Books integration is active.')) ?></strong>
+                    <?= e(I18N::plural(
+                        'One descendant profile was linked to family book material.',
+                        '%s descendant profiles were linked to family book material.',
+                        (int) ($book['family_book_profile_count'] ?? 0),
+                        I18N::number((int) ($book['family_book_profile_count'] ?? 0))
+                    )) ?>
+                    <?= e(I18N::plural(
+                        ' One chapter reference was found.',
+                        ' %s chapter references were found.',
+                        (int) ($book['family_book_reference_count'] ?? 0),
+                        I18N::number((int) ($book['family_book_reference_count'] ?? 0))
+                    )) ?>
+                </div>
+            <?php elseif ((bool) ($book['family_books_available'] ?? false)) : ?>
+                <div class="alert alert-info pdsb-no-print">
+                    <strong><?= e(I18N::translate('No linked family book passages were found.')) ?></strong>
+                    <?= e(I18N::translate('Only explicit webtrees person links in Family Books chapters are matched, which avoids unreliable name-only matching.')) ?>
+                </div>
+            <?php else : ?>
+                <div class="alert alert-info pdsb-no-print">
+                    <strong><?= e(I18N::translate('Potts Family Books was not available.')) ?></strong>
+                    <?= e(I18N::translate('The descendant book was created without family book material and no profiles were omitted.')) ?>
+                </div>
+            <?php endif ?>
+        <?php endif ?>
+
+        <article
+            class="pdsb-book pdsb-page-size-<?= e(mb_strtolower((string) $book['page_size'])) ?>"
+            aria-label="<?= e((string) $book['title']) ?>"
+            data-export-title="<?= e((string) $book['title']) ?>"
+            data-export-slug="<?= e((string) $book['publication_slug']) ?>"
+            data-export-author="<?= e((string) ($book['editor_name'] ?? '')) ?>"
+            data-export-date="<?= e((string) $book['created']) ?>"
+            data-export-page-size="<?= e((string) $book['page_size']) ?>"
+        >
+            <section class="pdsb-page pdsb-cover pdsb-cover-<?= e($render_cover_style) ?>" id="pdsb-cover">
+                <?php if ($render_cover_style === 'portrait' && (string) ($book['root']['photo'] ?? '') !== '') : ?>
+                    <div class="pdsb-cover-portrait-image"><?= $book['root']['photo'] ?></div>
+                <?php endif ?>
+                <div class="pdsb-cover-copy">
+                    <div class="pdsb-kicker"><?= e(I18N::translate('A family history')) ?></div>
+                    <h1><?= e((string) $book['title']) ?></h1>
+                    <?php if ((string) ($book['publication_subtitle'] ?? '') !== '') : ?>
+                        <div class="pdsb-subtitle pdsb-cover-primary"><?= e((string) $book['publication_subtitle']) ?></div>
+                    <?php elseif ((string) $book['root_life'] !== '') : ?>
+                        <div class="pdsb-subtitle pdsb-cover-primary"><?= e((string) $book['root_life']) ?></div>
+                    <?php endif ?>
+                    <div class="pdsb-cover-rule"></div>
+                    <p class="pdsb-subtitle pdsb-cover-primary mb-1"><?= e((string) $book['edition_label']) ?></p>
+                    <?php if ((string) ($book['editor_name'] ?? '') !== '') : ?>
+                        <p class="pdsb-subtitle pdsb-cover-primary mb-1"><?= e(I18N::translate('Compiled by %s', (string) $book['editor_name'])) ?></p>
+                    <?php endif ?>
+                    <p class="pdsb-subtitle pdsb-cover-primary mb-0"><?= e((string) $book['created']) ?></p>
+                </div>
+                <div class="pdsb-book-stats">
+                    <div class="pdsb-stat">
+                        <strong><?= e(I18N::number((int) $book['branch_count'])) ?></strong>
+                        <span><?= e(I18N::plural('family branch', 'family branches', (int) $book['branch_count'])) ?></span>
+                    </div>
+                    <div class="pdsb-stat">
+                        <strong><?= e(I18N::number((int) $book['profile_count'])) ?></strong>
+                        <span><?= e(I18N::plural('person profile', 'person profiles', (int) $book['profile_count'])) ?></span>
+                    </div>
+                    <div class="pdsb-stat">
+                        <strong><?= e(I18N::number((int) $book['generation_limit'])) ?></strong>
+                        <span><?= e(I18N::plural('descendant generation', 'descendant generations', (int) $book['generation_limit'])) ?></span>
+                    </div>
+                    <?php if ((int) ($book['family_book_reference_count'] ?? 0) > 0) : ?>
+                        <div class="pdsb-stat">
+                            <strong><?= e(I18N::number((int) $book['family_book_reference_count'])) ?></strong>
+                            <span><?= e(I18N::translate('Family Books references')) ?></span>
+                        </div>
+                    <?php endif ?>
+                </div>
+            </section>
+
+            <section class="pdsb-page pdsb-front-matter" id="pdsb-front-matter">
+                <header class="pdsb-front-matter-header">
+                    <div class="pdsb-kicker"><?= e(I18N::translate('Publication details')) ?></div>
+                    <h2 class="pdsb-section-title border-0 mb-2"><?= e((string) $book['title']) ?></h2>
+                    <?php if ((string) ($book['publication_subtitle'] ?? '') !== '') : ?>
+                        <p class="pdsb-subtitle"><?= e((string) $book['publication_subtitle']) ?></p>
+                    <?php endif ?>
+                    <ul class="pdsb-publication-meta">
+                        <li><?= e((string) $book['edition_label']) ?></li>
+                        <?php if ((string) ($book['editor_name'] ?? '') !== '') : ?>
+                            <li><?= e(I18N::translate('Compiled and edited by %s', (string) $book['editor_name'])) ?></li>
+                        <?php endif ?>
+                        <li><?= e(I18N::translate('Generated from the %s family tree', $tree->title())) ?></li>
+                        <li><?= e((string) $book['created']) ?></li>
+                    </ul>
+                </header>
+
+                <div id="pdsb-introduction">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Introduction')) ?></h2>
+                    <p><?= e((string) $book['introduction']) ?></p>
+                    <p><?= e(I18N::translate('The book is arranged by the founding ancestor’s children. Each child begins a family branch, with later generations grouped beneath that chapter. People who occur through more than one branch are presented once and cross-referenced elsewhere.')) ?></p>
+                    <?php if ((int) ($book['family_book_reference_count'] ?? 0) > 0) : ?>
+                        <p><?= e(I18N::translate('Historical passages from Potts Family Books are separately attributed and remain distinct from generated narrative and verified GEDCOM facts.')) ?></p>
+                    <?php endif ?>
+                    <?php if ((int) ($book['compact_profile_count'] ?? 0) > 0) : ?>
+                        <?php if ((string) ($book['profile_layout'] ?? 'automatic') === 'automatic') : ?>
+                            <p class="pdsb-profile-count-note"><?= e(I18N::plural(
+                                'One person with only a small number of recorded facts is shown as a compact profile.',
+                                '%s people with only a small number of recorded facts are shown as compact profiles.',
+                                (int) $book['compact_profile_count'],
+                                I18N::number((int) $book['compact_profile_count'])
+                            )) ?></p>
+                        <?php else : ?>
+                            <p class="pdsb-profile-count-note"><?= e(I18N::plural(
+                                'One person is presented in compact format for this edition.',
+                                '%s people are presented in compact format for this edition.',
+                                (int) $book['compact_profile_count'],
+                                I18N::number((int) $book['compact_profile_count'])
+                            )) ?></p>
+                        <?php endif ?>
+                    <?php endif ?>
+                </div>
+
+                <div id="pdsb-contents">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Contents')) ?></h2>
+                    <ol class="pdsb-toc">
+                        <li>
+                            <a href="#pdsb-founder"><?= e(I18N::translate('The founding ancestor: %s', (string) $book['root_name'])) ?></a>
+                            <span class="pdsb-toc-dots"></span>
+                            <span class="pdsb-toc-meta"><?= e(I18N::translate('Chapter 1')) ?></span>
+                        </li>
+                        <?php foreach ($book['branches'] as $branch_index => $branch) : ?>
+                            <li>
+                                <a href="#<?= e((string) $branch['anchor']) ?>"><?= e((string) $branch['title']) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::translate('Chapter %s · %s', I18N::number($branch_index + 2), I18N::plural('%s person', '%s people', (int) $branch['unique_count'], I18N::number((int) $branch['unique_count'])))) ?></span>
+                            </li>
+                        <?php endforeach ?>
+                        <?php if ((int) ($book['family_book_source_count'] ?? 0) > 0) : ?>
+                            <li>
+                                <a href="#pdsb-family-book-sources"><?= e(I18N::translate('Family book sources')) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::plural('%s source chapter', '%s source chapters', (int) $book['family_book_source_count'], I18N::number((int) $book['family_book_source_count']))) ?></span>
+                            </li>
+                        <?php endif ?>
+                        <?php if ((array) ($book['contributors'] ?? []) !== []) : ?>
+                            <li>
+                                <a href="#pdsb-acknowledgements"><?= e(I18N::translate('Acknowledgements')) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::plural('%s contributor', '%s contributors', count((array) $book['contributors']), I18N::number(count((array) $book['contributors'])))) ?></span>
+                            </li>
+                        <?php endif ?>
+                        <?php if ((string) ($book['editor_notes'] ?? '') !== '') : ?>
+                            <li>
+                                <a href="#pdsb-editor-notes"><?= e(I18N::translate('Editor’s notes')) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::translate('Editorial context')) ?></span>
+                            </li>
+                        <?php endif ?>
+                        <?php if ((int) ($book['name_index_count'] ?? 0) > 0) : ?>
+                            <li>
+                                <a href="#pdsb-name-index"><?= e(I18N::translate('Name index')) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::plural('%s entry', '%s entries', (int) $book['name_index_count'], I18N::number((int) $book['name_index_count']))) ?></span>
+                            </li>
+                        <?php endif ?>
+                        <?php if ((int) ($book['place_index_count'] ?? 0) > 0) : ?>
+                            <li>
+                                <a href="#pdsb-place-index"><?= e(I18N::translate('Place index')) ?></a>
+                                <span class="pdsb-toc-dots"></span>
+                                <span class="pdsb-toc-meta"><?= e(I18N::plural('%s place', '%s places', (int) $book['place_index_count'], I18N::number((int) $book['place_index_count']))) ?></span>
+                            </li>
+                        <?php endif ?>
+                    </ol>
+                    <p class="small text-muted mt-4 mb-0"><?= e(I18N::translate('This edition was generated under the webtrees privacy permissions applying to the person who created it. Review the edition before distributing it.')) ?></p>
+                </div>
+            </section>
+
+            <?php if ((string) ($book['dedication'] ?? '') !== '') : ?>
+                <section class="pdsb-page pdsb-dedication" id="pdsb-dedication">
+                    <div>
+                        <div class="pdsb-kicker"><?= e(I18N::translate('Dedication')) ?></div>
+                        <div><?= nl2br(e((string) $book['dedication'])) ?></div>
+                    </div>
+                </section>
+            <?php endif ?>
+
+            <?php $root_profile = $book['root']; ?>
+            <section class="pdsb-page pdsb-chapter" id="pdsb-founder" data-pdsb-collapsible="1" data-pdsb-collapsed="0">
+                <header class="pdsb-chapter-heading">
+                    <div class="pdsb-chapter-number"><?= e(I18N::translate('Chapter 1')) ?></div>
+                    <h2 class="pdsb-branch-title"><?= e(I18N::translate('The founding ancestor')) ?></h2>
+                </header>
+                <article class="pdsb-profile is-full" id="<?= e((string) $root_profile['anchor']) ?>">
+                    <div class="pdsb-profile-grid <?= (string) $root_profile['photo'] !== '' ? 'has-photo' : '' ?>">
+                        <?php if ((string) $root_profile['photo'] !== '') : ?>
+                            <div class="pdsb-photo"><?= $root_profile['photo'] ?></div>
+                        <?php endif ?>
+                        <div>
+                            <h3>
+                                <?php if ((string) $root_profile['url'] !== '') : ?>
+                                    <a href="<?= e((string) $root_profile['url']) ?>"><?= $root_profile['name_html'] ?></a>
+                                <?php else : ?>
+                                    <?= $root_profile['name_html'] ?>
+                                <?php endif ?>
+                                <?php if ((string) $root_profile['life'] !== '') : ?>
+                                    <span class="pdsb-life">(<?= e((string) $root_profile['life']) ?>)</span>
+                                <?php endif ?>
+                            </h3>
+                            <span class="pdsb-relationship"><?= e((string) $root_profile['relationship']) ?></span>
+                            <?php $story_profile = $root_profile; include __DIR__ . '/profile-story.phtml'; ?>
+                            <?php if ($root_profile['partnerships'] !== []) : ?>
+                                <details class="pdsb-family-summary">
+                                    <summary><?= e(I18N::translate('Family details')) ?></summary>
+                                    <ul>
+                                        <?php foreach ($root_profile['partnerships'] as $partnership) : ?>
+                                            <li>
+                                                <?= e(I18N::translate('Partner:')) ?>
+                                                <?php if ((string) $partnership['url'] !== '') : ?>
+                                                    <a href="<?= e((string) $partnership['url']) ?>"><?= $partnership['name_html'] ?></a>
+                                                <?php else : ?>
+                                                    <?= $partnership['name_html'] ?>
+                                                <?php endif ?>
+                                                <?php if ((string) $partnership['life'] !== '') : ?>
+                                                    <span class="text-muted">(<?= e((string) $partnership['life']) ?>)</span>
+                                                <?php endif ?>
+                                                <?php if ((int) $partnership['children_count'] > 0) : ?>
+                                                    — <?= e(I18N::plural('%s child', '%s children', (int) $partnership['children_count'], I18N::number((int) $partnership['children_count']))) ?>
+                                                <?php endif ?>
+                                            </li>
+                                        <?php endforeach ?>
+                                    </ul>
+                                </details>
+                            <?php endif ?>
+                        </div>
+                    </div>
+                </article>
+            </section>
+
+            <?php foreach ($book['branches'] as $branch_index => $branch) : ?>
+                <section class="pdsb-page pdsb-chapter" id="<?= e((string) $branch['anchor']) ?>" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <header class="pdsb-chapter-heading">
+                        <div class="pdsb-chapter-number"><?= e(I18N::translate('Chapter %s', I18N::number($branch_index + 2))) ?></div>
+                        <h2 class="pdsb-branch-title"><?= e((string) $branch['title']) ?></h2>
+                        <p class="text-muted mb-0">
+                            <?= e(I18N::plural('%s unique person in this branch', '%s unique people in this branch', (int) $branch['unique_count'], I18N::number((int) $branch['unique_count']))) ?>
+                            <?php if ((int) $branch['duplicate_count'] > 0) : ?>
+                                · <?= e(I18N::plural('%s cross-reference', '%s cross-references', (int) $branch['duplicate_count'], I18N::number((int) $branch['duplicate_count']))) ?>
+                            <?php endif ?>
+                        </p>
+                    </header>
+
+                    <?php if ($branch['generations'] === []) : ?>
+                        <div class="pdsb-empty"><?= e(I18N::translate('No visible profiles were found in this branch.')) ?></div>
+                    <?php endif ?>
+
+                    <?php foreach ($branch['generations'] as $generation => $profiles) : ?>
+                        <section class="pdsb-generation">
+                            <h3 class="pdsb-generation-title"><?= e($generation_heading((int) $generation)) ?></h3>
+                            <?php foreach ($profiles as $profile) : ?>
+                                <?php if ((bool) ($profile['duplicate'] ?? false)) : ?>
+                                    <article class="pdsb-profile pdsb-cross-reference">
+                                        <h3 class="h5 mb-2">
+                                            <?php if ((string) $profile['url'] !== '') : ?>
+                                                <a href="<?= e((string) $profile['url']) ?>"><?= $profile['name_html'] ?></a>
+                                            <?php else : ?>
+                                                <?= $profile['name_html'] ?>
+                                            <?php endif ?>
+                                            <?php if ((string) $profile['life'] !== '') : ?>
+                                                <span class="pdsb-life">(<?= e((string) $profile['life']) ?>)</span>
+                                            <?php endif ?>
+                                        </h3>
+                                        <p class="mb-0">
+                                            <?= e(I18N::translate('%s also appears in another descendant branch.', (string) $profile['name_text'])) ?>
+                                            <?php if ((string) $profile['target_anchor'] !== '') : ?>
+                                                <a href="#<?= e((string) $profile['target_anchor']) ?>"><?= e(I18N::translate('Go to the full profile in %s.', (string) $profile['target_branch'])) ?></a>
+                                            <?php endif ?>
+                                        </p>
+                                    </article>
+                                    <?php continue ?>
+                                <?php endif ?>
+
+                                <article class="pdsb-profile is-<?= e((string) ($profile['presentation'] ?? 'full')) ?>" id="<?= e((string) $profile['anchor']) ?>">
+                                    <div class="pdsb-profile-grid <?= (string) $profile['photo'] !== '' ? 'has-photo' : '' ?>">
+                                        <?php if ((string) $profile['photo'] !== '') : ?>
+                                            <div class="pdsb-photo"><?= $profile['photo'] ?></div>
+                                        <?php endif ?>
+                                        <div>
+                                            <h3>
+                                                <?php if ((string) $profile['url'] !== '') : ?>
+                                                    <a href="<?= e((string) $profile['url']) ?>"><?= $profile['name_html'] ?></a>
+                                                <?php else : ?>
+                                                    <?= $profile['name_html'] ?>
+                                                <?php endif ?>
+                                                <?php if ((string) $profile['life'] !== '') : ?>
+                                                    <span class="pdsb-life">(<?= e((string) $profile['life']) ?>)</span>
+                                                <?php endif ?>
+                                            </h3>
+                                            <span class="pdsb-relationship"><?= e((string) $profile['relationship']) ?></span>
+                                            <?php $story_profile = $profile; include __DIR__ . '/profile-story.phtml'; ?>
+
+                                            <?php if ($profile['partnerships'] !== []) : ?>
+                                                <details class="pdsb-family-summary">
+                                                    <summary><?= e(I18N::translate('Family details')) ?></summary>
+                                                    <ul>
+                                                        <?php foreach ($profile['partnerships'] as $partnership) : ?>
+                                                            <li>
+                                                                <?= e(I18N::translate('Partner:')) ?>
+                                                                <?php if ((string) $partnership['url'] !== '') : ?>
+                                                                    <a href="<?= e((string) $partnership['url']) ?>"><?= $partnership['name_html'] ?></a>
+                                                                <?php else : ?>
+                                                                    <?= $partnership['name_html'] ?>
+                                                                <?php endif ?>
+                                                                <?php if ((string) $partnership['life'] !== '') : ?>
+                                                                    <span class="text-muted">(<?= e((string) $partnership['life']) ?>)</span>
+                                                                <?php endif ?>
+                                                                <?php if ((int) $partnership['children_count'] > 0) : ?>
+                                                    — <?= e(I18N::plural('%s child', '%s children', (int) $partnership['children_count'], I18N::number((int) $partnership['children_count']))) ?>
+                                                <?php endif ?>
+                                                            </li>
+                                                        <?php endforeach ?>
+                                                    </ul>
+                                                </details>
+                                            <?php endif ?>
+                                        </div>
+                                    </div>
+                                </article>
+                            <?php endforeach ?>
+                        </section>
+                    <?php endforeach ?>
+                </section>
+            <?php endforeach ?>
+
+            <?php if ((int) ($book['family_book_source_count'] ?? 0) > 0) : ?>
+                <section class="pdsb-page pdsb-chapter" id="pdsb-family-book-sources" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Family book sources')) ?></h2>
+                    <p><?= e(I18N::translate('These chapters were linked through explicit webtrees person shortcodes in Potts Family Books. They are listed separately so readers can distinguish historical family accounts from generated biography and GEDCOM facts.')) ?></p>
+                    <ul class="pdsb-family-source-list">
+                        <?php foreach ((array) $book['family_book_sources'] as $source) : ?>
+                            <?php
+                            $chapter_url = trim((string) ($source['chapter_url'] ?? ''));
+                            $book_url = trim((string) ($source['book_url'] ?? ''));
+                            $source_url = $chapter_url !== '' ? $chapter_url : $book_url;
+                            $source_people = is_array($source['profile_names'] ?? null) ? $source['profile_names'] : [];
+                            $display_people = array_slice($source_people, 0, 8);
+                            $remaining_people = max(0, count($source_people) - count($display_people));
+                            $attribution_parts = array_values(array_filter([
+                                trim((string) ($source['book_author'] ?? '')),
+                                trim((string) ($source['book_editor'] ?? '')) !== '' ? I18N::translate('edited by %s', trim((string) $source['book_editor'])) : '',
+                                trim((string) ($source['book_year'] ?? '')),
+                            ], static fn (string $value): bool => $value !== ''));
+                            ?>
+                            <li class="pdsb-family-source-item">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <strong>
+                                        <?php if ($source_url !== '') : ?>
+                                            <a href="<?= e($source_url) ?>"><?= e((string) ($source['book_title'] ?? I18N::translate('Family book'))) ?></a>
+                                        <?php else : ?>
+                                            <?= e((string) ($source['book_title'] ?? I18N::translate('Family book'))) ?>
+                                        <?php endif ?>
+                                    </strong>
+                                    <?php if (trim((string) ($source['chapter_title'] ?? '')) !== '') : ?>
+                                        <span>— <?= e((string) $source['chapter_title']) ?></span>
+                                    <?php endif ?>
+                                    <?php if ((string) ($source['visibility'] ?? '') === 'manager_draft') : ?>
+                                        <span class="badge text-bg-warning"><?= e(I18N::translate('Manager draft')) ?></span>
+                                    <?php endif ?>
+                                </div>
+                                <?php if ($attribution_parts !== []) : ?>
+                                    <div class="pdsb-family-book-attribution"><?= e(implode(' · ', $attribution_parts)) ?></div>
+                                <?php endif ?>
+                                <?php if ($display_people !== []) : ?>
+                                    <div class="pdsb-family-source-profiles">
+                                        <?= e(I18N::translate('Linked profiles: %s', implode(', ', $display_people))) ?>
+                                        <?php if ($remaining_people > 0) : ?>
+                                            <?= e(I18N::plural(' and one more', ' and %s more', $remaining_people, I18N::number($remaining_people))) ?>
+                                        <?php endif ?>
+                                    </div>
+                                <?php endif ?>
+                            </li>
+                        <?php endforeach ?>
+                    </ul>
+                </section>
+            <?php endif ?>
+
+            <?php if ((array) ($book['contributors'] ?? []) !== []) : ?>
+                <section class="pdsb-page pdsb-chapter" id="pdsb-acknowledgements" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Acknowledgements')) ?></h2>
+                    <p><?= e(I18N::translate('This edition acknowledges the following people who contributed family information, stories, photographs, research or editorial assistance.')) ?></p>
+                    <ul>
+                        <?php foreach ((array) $book['contributors'] as $contributor) : ?>
+                            <li><?= e((string) $contributor) ?></li>
+                        <?php endforeach ?>
+                    </ul>
+                </section>
+            <?php endif ?>
+
+            <?php if ((string) ($book['editor_notes'] ?? '') !== '') : ?>
+                <section class="pdsb-page pdsb-chapter" id="pdsb-editor-notes" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Editor’s notes')) ?></h2>
+                    <div class="pdsb-editorial-copy"><?= e((string) $book['editor_notes']) ?></div>
+                </section>
+            <?php endif ?>
+
+            <?php if ((int) ($book['name_index_count'] ?? 0) > 0) : ?>
+                <section class="pdsb-page pdsb-chapter" id="pdsb-name-index" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Name index')) ?></h2>
+                    <p class="small text-muted"><?= e(I18N::translate('Profiled descendants and the visible partners listed in their family summaries are included. A partner entry links to the profile in which that relationship appears.')) ?></p>
+                    <div class="pdsb-index-groups">
+                        <?php foreach ((array) $book['name_index'] as $group) : ?>
+                            <section class="pdsb-index-group">
+                                <h3 class="pdsb-index-letter"><?= e((string) ($group['letter'] ?? '#')) ?></h3>
+                                <ul class="pdsb-index-list">
+                                    <?php foreach ((array) ($group['entries'] ?? []) as $entry) : ?>
+                                        <li>
+                                            <a href="#<?= e((string) ($entry['anchor'] ?? '')) ?>"><?= e((string) ($entry['name'] ?? '')) ?></a>
+                                            <?php if ((string) ($entry['life'] ?? '') !== '') : ?>
+                                                <span class="pdsb-life">(<?= e((string) $entry['life']) ?>)</span>
+                                            <?php endif ?>
+                                            <?php if ((string) ($entry['context'] ?? '') !== '') : ?>
+                                                <span class="pdsb-index-context"><?= e((string) $entry['context']) ?></span>
+                                            <?php endif ?>
+                                        </li>
+                                    <?php endforeach ?>
+                                </ul>
+                            </section>
+                        <?php endforeach ?>
+                    </div>
+                </section>
+            <?php endif ?>
+
+            <?php if ((int) ($book['place_index_count'] ?? 0) > 0) : ?>
+                <section class="pdsb-page pdsb-chapter" id="pdsb-place-index" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                    <h2 class="pdsb-section-title"><?= e(I18N::translate('Place index')) ?></h2>
+                    <p class="small text-muted"><?= e(I18N::translate('This index is compiled from visible birth, death, residence and marriage places used in this edition.')) ?></p>
+                    <div class="pdsb-index-groups">
+                        <?php foreach ((array) $book['place_index'] as $group) : ?>
+                            <section class="pdsb-index-group">
+                                <h3 class="pdsb-index-letter"><?= e((string) ($group['letter'] ?? '#')) ?></h3>
+                                <ul class="pdsb-index-list">
+                                    <?php foreach ((array) ($group['entries'] ?? []) as $entry) : ?>
+                                        <li>
+                                            <strong><?= e((string) ($entry['place'] ?? '')) ?></strong>
+                                            <ul class="pdsb-place-mentions">
+                                                <?php foreach ((array) ($entry['mentions'] ?? []) as $mention) : ?>
+                                                    <li>
+                                                        <a href="#<?= e((string) ($mention['anchor'] ?? '')) ?>"><?= e((string) ($mention['name'] ?? '')) ?></a>
+                                                        — <?= e((string) ($mention['event'] ?? '')) ?>
+                                                    </li>
+                                                <?php endforeach ?>
+                                            </ul>
+                                        </li>
+                                    <?php endforeach ?>
+                                </ul>
+                            </section>
+                        <?php endforeach ?>
+                    </div>
+                </section>
+            <?php endif ?>
+
+            <section class="pdsb-page pdsb-chapter" id="pdsb-about-edition" data-pdsb-collapsible="1" data-pdsb-collapsed="1">
+                <h2 class="pdsb-section-title"><?= e(I18N::translate('About this edition')) ?></h2>
+                <p><?= e(I18N::translate('This is a dynamically generated edition. It reflects the family tree data and privacy permissions available on %s.', (string) $book['created'])) ?></p>
+                <?php if ((int) $book['duplicate_count'] > 0) : ?>
+                    <p><?= e(I18N::plural('One repeated descendant was cross-referenced rather than printed twice.', '%s repeated descendants were cross-referenced rather than printed twice.', (int) $book['duplicate_count'], I18N::number((int) $book['duplicate_count']))) ?></p>
+                <?php endif ?>
+                <?php if ((string) ($book['story_mode'] ?? '') === 'life_story') : ?>
+                    <p><?= e(I18N::plural(
+                        'One profile used the Potts Biography Life Story builder.',
+                        '%s profiles used the Potts Biography Life Story builder.',
+                        (int) ($book['life_story_profile_count'] ?? 0),
+                        I18N::number((int) ($book['life_story_profile_count'] ?? 0))
+                    )) ?></p>
+                    <?php if ((int) ($book['life_story_fallback_count'] ?? 0) > 0) : ?>
+                        <p><?= e(I18N::plural(
+                            'One profile used the built-in narrative fallback.',
+                            '%s profiles used the built-in narrative fallback.',
+                            (int) $book['life_story_fallback_count'],
+                            I18N::number((int) $book['life_story_fallback_count'])
+                        )) ?></p>
+                    <?php endif ?>
+                <?php endif ?>
+                <?php if ((bool) ($book['family_books_enabled'] ?? false)) : ?>
+                    <?php if ((int) ($book['family_book_reference_count'] ?? 0) > 0) : ?>
+                        <p><?= e(I18N::plural(
+                            'One family book chapter reference was linked to this edition.',
+                            '%s family book chapter references were linked to this edition.',
+                            (int) $book['family_book_reference_count'],
+                            I18N::number((int) $book['family_book_reference_count'])
+                        )) ?></p>
+                    <?php else : ?>
+                        <p><?= e(I18N::translate('Family Books integration was requested, but no explicit person links matched profiles in this edition.')) ?></p>
+                    <?php endif ?>
+                <?php endif ?>
+                <p class="text-muted small mb-0"><?= e(I18N::translate('Version 0.4 adds publication metadata, cover designs, A4 and US Letter output, reusable edition presets, standalone HTML export, compact profile presentation, collapsible on-screen chapters, sticky book navigation and a paged publication preview. Family Books photographs remain excluded; person portraits come only from visible GEDCOM-linked media or the Potts Modern silhouette fallback.')) ?></p>
+            </section>
+        </article>
+
+        <div class="pdsb-preview-overlay pdsb-no-print" id="pdsb-preview-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pdsb-preview-title">
+            <div class="pdsb-preview-toolbar">
+                <div>
+                    <strong id="pdsb-preview-title"><?= e(I18N::translate('Paged publication preview')) ?></strong>
+                    <span class="text-muted small"><?= e(I18N::translate('Page flow is approximate; the browser print engine makes the final pagination decisions.')) ?></span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="pdsb-preview-zoom" class="small mb-0"><?= e(I18N::translate('Zoom')) ?></label>
+                    <select class="form-select form-select-sm" id="pdsb-preview-zoom">
+                        <option value="0.6">60%</option>
+                        <option value="0.75" selected>75%</option>
+                        <option value="0.9">90%</option>
+                        <option value="1">100%</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-primary" id="pdsb-preview-print"><?= e(I18N::translate('Print')) ?></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="pdsb-preview-close"><?= e(I18N::translate('Close')) ?></button>
+                </div>
+            </div>
+            <div class="pdsb-preview-scroll" id="pdsb-preview-scroll">
+                <div class="pdsb-preview-mount" id="pdsb-preview-mount"></div>
+            </div>
+        </div>
+    <?php endif ?>
+</div>
+
+<script>
+(() => {
+    const input = document.getElementById('pdsb-person');
+    const xref = document.getElementById('pdsb-xref');
+    const suggestions = document.getElementById('pdsb-suggestions');
+    const baseUrl = <?= json_encode($base_url, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    let timer = null;
+    let requestController = null;
+
+    const hideSuggestions = () => {
+        suggestions.classList.add('d-none');
+        suggestions.replaceChildren();
+    };
+
+    const showSuggestions = (items) => {
+        suggestions.replaceChildren();
+        if (!Array.isArray(items) || items.length === 0) {
+            hideSuggestions();
+            return;
+        }
+
+        items.forEach((item) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'pdsb-suggestion';
+            button.setAttribute('role', 'option');
+            button.textContent = item.text || item.value || '';
+            button.addEventListener('click', () => {
+                input.value = item.value || item.text || '';
+                xref.value = item.id || '';
+                hideSuggestions();
+                input.focus();
+            });
+            suggestions.appendChild(button);
+        });
+        suggestions.classList.remove('d-none');
+    };
+
+    if (input && xref && suggestions) {
+        input.addEventListener('input', () => {
+            xref.value = '';
+            window.clearTimeout(timer);
+            const term = input.value.trim();
+            if (term.length < 2) {
+                hideSuggestions();
+                return;
+            }
+
+            timer = window.setTimeout(async () => {
+                if (requestController) {
+                    requestController.abort();
+                }
+                requestController = new AbortController();
+                try {
+                    const separator = baseUrl.includes('?') ? '&' : '?';
+                    const response = await fetch(baseUrl + separator + new URLSearchParams({action: 'search', q: term}), {
+                        headers: {'Accept': 'application/json'},
+                        signal: requestController.signal
+                    });
+                    if (!response.ok) {
+                        hideSuggestions();
+                        return;
+                    }
+                    showSuggestions(await response.json());
+                } catch (error) {
+                    if (error.name !== 'AbortError') {
+                        hideSuggestions();
+                    }
+                }
+            }, 220);
+        });
+
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                hideSuggestions();
+            }
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.pdsb-person-picker')) {
+                hideSuggestions();
+            }
+        });
+    }
+
+    const branchBoxes = Array.from(document.querySelectorAll('.pdsb-branch-checkbox'));
+    document.getElementById('pdsb-select-all')?.addEventListener('click', () => {
+        branchBoxes.forEach((box) => { box.checked = true; });
+    });
+    document.getElementById('pdsb-clear-all')?.addEventListener('click', () => {
+        branchBoxes.forEach((box) => { box.checked = false; });
+    });
+
+    const familyBooksToggle = document.getElementById('pdsb-family-books');
+    const familyBooksControls = [
+        document.getElementById('pdsb-family-book-mode'),
+    ].filter(Boolean);
+    const syncFamilyBooksControls = () => {
+        const enabled = familyBooksToggle?.checked ?? false;
+        familyBooksControls.forEach((control) => { control.disabled = !enabled; });
+    };
+    familyBooksToggle?.addEventListener('change', syncFamilyBooksControls);
+    syncFamilyBooksControls();
+
+    const form = document.getElementById('pdsb-form');
+    const presetName = document.getElementById('pdsb-preset-name');
+    const presetSelect = document.getElementById('pdsb-preset-select');
+    const presetStatus = document.getElementById('pdsb-preset-status');
+    const presetStorageKey = 'potts-descendant-story-book.presets.' + <?= json_encode($tree->name(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    const presetLabels = {
+        none: <?= json_encode(I18N::translate('No saved presets'), JSON_UNESCAPED_UNICODE) ?>,
+        saved: <?= json_encode(I18N::translate('Edition settings saved in this browser.'), JSON_UNESCAPED_UNICODE) ?>,
+        loaded: <?= json_encode(I18N::translate('Saved settings loaded. Build the book to apply them.'), JSON_UNESCAPED_UNICODE) ?>,
+        deleted: <?= json_encode(I18N::translate('Saved settings deleted.'), JSON_UNESCAPED_UNICODE) ?>,
+        nameRequired: <?= json_encode(I18N::translate('Enter a preset name before saving.'), JSON_UNESCAPED_UNICODE) ?>,
+        selectRequired: <?= json_encode(I18N::translate('Choose a saved preset first.'), JSON_UNESCAPED_UNICODE) ?>,
+        unavailable: <?= json_encode(I18N::translate('Browser storage is unavailable. The book can still be generated normally.'), JSON_UNESCAPED_UNICODE) ?>
+    };
+
+    const readPresets = () => {
+        try {
+            const parsed = JSON.parse(window.localStorage.getItem(presetStorageKey) || '{}');
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch (error) {
+            return {};
+        }
+    };
+
+    const writePresets = (presets) => {
+        try {
+            window.localStorage.setItem(presetStorageKey, JSON.stringify(presets));
+            return true;
+        } catch (error) {
+            if (presetStatus) presetStatus.textContent = presetLabels.unavailable;
+            return false;
+        }
+    };
+
+    const formSnapshot = () => {
+        if (!form) return {};
+        const snapshot = {};
+        const names = new Set(Array.from(form.elements).map((element) => element.name).filter(Boolean));
+        names.forEach((name) => {
+            const elements = Array.from(form.elements).filter((element) => element.name === name);
+            const checkboxes = elements.filter((element) => element.type === 'checkbox');
+            if (name.endsWith('[]')) {
+                snapshot[name] = checkboxes.length > 0
+                    ? checkboxes.filter((element) => element.checked).map((element) => element.value)
+                    : elements.map((element) => element.value).filter(Boolean);
+            } else if (checkboxes.length > 0) {
+                snapshot[name] = checkboxes[0].checked;
+            } else if (elements[0]) {
+                snapshot[name] = elements[0].value;
+            }
+        });
+        return snapshot;
+    };
+
+    const applySnapshot = (snapshot) => {
+        if (!form || !snapshot || typeof snapshot !== 'object') return;
+        form.querySelectorAll('.pdsb-preset-branch-hidden').forEach((element) => element.remove());
+        Object.entries(snapshot).forEach(([name, value]) => {
+            const elements = Array.from(form.elements).filter((element) => element.name === name);
+            if (name.endsWith('[]')) {
+                const selected = new Set(Array.isArray(value) ? value.map(String) : []);
+                const branchCheckboxes = elements.filter((element) => element.type === 'checkbox');
+                branchCheckboxes.forEach((element) => {
+                    element.checked = selected.has(String(element.value));
+                });
+                if (name === 'branches[]' && branchCheckboxes.length === 0 && selected.size > 0) {
+                    selected.forEach((branchXref) => {
+                        const hidden = document.createElement('input');
+                        hidden.type = 'hidden';
+                        hidden.name = 'branches[]';
+                        hidden.value = branchXref;
+                        hidden.className = 'pdsb-preset-branch-hidden';
+                        form.appendChild(hidden);
+                    });
+                    if (!form.querySelector('[name="branch_filter"]')) {
+                        const branchFilter = document.createElement('input');
+                        branchFilter.type = 'hidden';
+                        branchFilter.name = 'branch_filter';
+                        branchFilter.value = '1';
+                        branchFilter.className = 'pdsb-preset-branch-hidden';
+                        form.appendChild(branchFilter);
+                    }
+                }
+                return;
+            }
+            const checkbox = elements.find((element) => element.type === 'checkbox');
+            if (checkbox) {
+                checkbox.checked = Boolean(value);
+                return;
+            }
+            if (elements[0] && typeof value !== 'object') {
+                elements[0].value = String(value ?? '');
+            }
+        });
+        syncFamilyBooksControls();
+    };
+
+    const refreshPresetSelect = (selectedName = '') => {
+        if (!presetSelect) return;
+        const presets = readPresets();
+        presetSelect.replaceChildren();
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = presetLabels.none;
+        presetSelect.appendChild(empty);
+        Object.keys(presets).sort((a, b) => a.localeCompare(b)).forEach((name) => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            option.selected = name === selectedName;
+            presetSelect.appendChild(option);
+        });
+    };
+
+    document.getElementById('pdsb-preset-save')?.addEventListener('click', () => {
+        const name = presetName?.value.trim() || '';
+        if (name === '') {
+            if (presetStatus) presetStatus.textContent = presetLabels.nameRequired;
+            presetName?.focus();
+            return;
+        }
+        const presets = readPresets();
+        presets[name] = {
+            savedAt: new Date().toISOString(),
+            settings: formSnapshot()
+        };
+        if (writePresets(presets)) {
+            refreshPresetSelect(name);
+            if (presetStatus) presetStatus.textContent = presetLabels.saved;
+        }
+    });
+
+    document.getElementById('pdsb-preset-load')?.addEventListener('click', () => {
+        const name = presetSelect?.value || '';
+        const preset = readPresets()[name];
+        if (!name || !preset) {
+            if (presetStatus) presetStatus.textContent = presetLabels.selectRequired;
+            return;
+        }
+        applySnapshot(preset.settings || {});
+        if (presetName) presetName.value = name;
+        if (presetStatus) presetStatus.textContent = presetLabels.loaded;
+    });
+
+    document.getElementById('pdsb-preset-delete')?.addEventListener('click', () => {
+        const name = presetSelect?.value || '';
+        if (!name) {
+            if (presetStatus) presetStatus.textContent = presetLabels.selectRequired;
+            return;
+        }
+        const presets = readPresets();
+        delete presets[name];
+        if (writePresets(presets)) {
+            refreshPresetSelect();
+            if (presetName?.value === name) presetName.value = '';
+            if (presetStatus) presetStatus.textContent = presetLabels.deleted;
+        }
+    });
+    refreshPresetSelect();
+
+
+    const builder = document.getElementById('pdsb-builder');
+    document.getElementById('pdsb-edit-settings')?.addEventListener('click', () => {
+        if (!builder) return;
+        builder.open = true;
+        builder.scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+
+    const sectionState = new Map();
+    const sectionLabels = {
+        show: <?= json_encode(I18N::translate('Show section'), JSON_UNESCAPED_UNICODE) ?>,
+        hide: <?= json_encode(I18N::translate('Hide section'), JSON_UNESCAPED_UNICODE) ?>
+    };
+    const directChild = (element, selector) => Array.from(element.children).find((child) => child.matches(selector)) || null;
+    const setSectionExpanded = (section, expanded, remember = true) => {
+        const body = directChild(section, '.pdsb-collapsible-body');
+        const button = section.querySelector('.pdsb-section-toggle');
+        if (!body || !button) return;
+        if (remember) sectionState.set(section, expanded);
+        body.hidden = !expanded;
+        section.classList.toggle('is-screen-collapsed', !expanded);
+        button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        button.textContent = expanded ? sectionLabels.hide : sectionLabels.show;
+    };
+    const initialiseSection = (section) => {
+        let heading = directChild(section, '.pdsb-chapter-heading');
+        const title = directChild(section, '.pdsb-section-title');
+        if (!heading && title) {
+            heading = document.createElement('header');
+            heading.className = 'pdsb-collapsible-heading';
+            section.insertBefore(heading, title);
+            heading.appendChild(title);
+        } else if (heading) {
+            heading.classList.add('pdsb-collapsible-heading');
+        }
+        if (!heading) return;
+        const body = document.createElement('div');
+        body.className = 'pdsb-collapsible-body';
+        let node = heading.nextSibling;
+        while (node) {
+            const next = node.nextSibling;
+            body.appendChild(node);
+            node = next;
+        }
+        section.appendChild(body);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pdsb-section-toggle pdsb-no-print';
+        const titleText = heading.textContent.trim();
+        button.setAttribute('aria-label', sectionLabels.show + (titleText ? ': ' + titleText : ''));
+        button.addEventListener('click', () => setSectionExpanded(section, body.hidden));
+        heading.appendChild(button);
+        const expanded = section.dataset.pdsbCollapsed !== '1';
+        sectionState.set(section, expanded);
+        setSectionExpanded(section, expanded, false);
+    };
+    const collapsibleSections = Array.from(document.querySelectorAll('.pdsb-book [data-pdsb-collapsible="1"]'));
+    collapsibleSections.forEach(initialiseSection);
+    document.getElementById('pdsb-collapse-sections')?.addEventListener('click', () => collapsibleSections.forEach((section) => setSectionExpanded(section, false)));
+    document.getElementById('pdsb-expand-sections')?.addEventListener('click', () => collapsibleSections.forEach((section) => setSectionExpanded(section, true)));
+
+    const revealHashTarget = (id, smooth = true) => {
+        if (!id) return;
+        const target = document.getElementById(id.replace(/^#/, ''));
+        if (!target) return;
+        const section = target.matches('[data-pdsb-collapsible="1"]') ? target : target.closest('[data-pdsb-collapsible="1"]');
+        if (section) setSectionExpanded(section, true);
+        target.scrollIntoView({behavior: smooth ? 'smooth' : 'auto', block: 'start'});
+    };
+    document.querySelectorAll('.pdsb-toolbar a[href^="#"], .pdsb-toc a[href^="#"], .pdsb-index-list a[href^="#"]').forEach((link) => {
+        link.addEventListener('click', (event) => {
+            const href = link.getAttribute('href') || '';
+            if (!href) return;
+            event.preventDefault();
+            history.replaceState(null, '', href);
+            revealHashTarget(href);
+        });
+    });
+    document.getElementById('pdsb-chapter-jump')?.addEventListener('change', (event) => {
+        const id = event.currentTarget.value;
+        if (!id) return;
+        history.replaceState(null, '', '#' + id);
+        revealHashTarget(id);
+        event.currentTarget.value = '';
+    });
+    if (location.hash) window.setTimeout(() => revealHashTarget(location.hash, false), 0);
+
+    const previewOverlay = document.getElementById('pdsb-preview-overlay');
+    const previewMount = document.getElementById('pdsb-preview-mount');
+    const previewZoom = document.getElementById('pdsb-preview-zoom');
+    const prepareEditionClone = () => {
+        const book = document.querySelector('.pdsb-book');
+        if (!book) return null;
+        const clone = book.cloneNode(true);
+        clone.querySelectorAll('.pdsb-collapsible-body').forEach((body) => { body.hidden = false; });
+        clone.querySelectorAll('.pdsb-section-toggle, .pdsb-no-print').forEach((element) => element.remove());
+        clone.querySelectorAll('details').forEach((details) => { details.open = true; });
+        clone.querySelectorAll('[id]').forEach((element) => { element.id = 'preview-' + element.id; });
+        clone.querySelectorAll('a[href^="#"]').forEach((link) => link.removeAttribute('href'));
+        clone.classList.add('pdsb-preview-book');
+        if (book.dataset.exportPageSize === 'Letter') clone.classList.add('pdsb-preview-letter');
+        return clone;
+    };
+    const applyPreviewZoom = () => {
+        if (!previewMount || !previewZoom) return;
+        const zoom = Number(previewZoom.value || 0.75);
+        previewMount.style.transform = `scale(${zoom})`;
+        previewMount.style.width = `${100 / zoom}%`;
+        previewMount.style.height = `${100 / zoom}%`;
+    };
+    const openPreview = async () => {
+        if (!previewOverlay || !previewMount) return;
+        const clone = prepareEditionClone();
+        if (!clone) return;
+        previewMount.replaceChildren(clone);
+        applyPreviewZoom();
+        previewOverlay.hidden = false;
+        document.body.classList.add('pdsb-preview-open');
+        await preloadBookImages();
+        document.getElementById('pdsb-preview-close')?.focus();
+    };
+    const closePreview = () => {
+        if (!previewOverlay || !previewMount) return;
+        previewOverlay.hidden = true;
+        previewMount.replaceChildren();
+        document.body.classList.remove('pdsb-preview-open');
+        document.getElementById('pdsb-preview-book')?.focus();
+    };
+    document.getElementById('pdsb-preview-book')?.addEventListener('click', openPreview);
+    document.getElementById('pdsb-preview-close')?.addEventListener('click', closePreview);
+    document.getElementById('pdsb-preview-print')?.addEventListener('click', () => document.getElementById('pdsb-print-book')?.click());
+    previewZoom?.addEventListener('change', applyPreviewZoom);
+    previewOverlay?.addEventListener('click', (event) => { if (event.target === previewOverlay) closePreview(); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && previewOverlay && !previewOverlay.hidden) closePreview(); });
+
+    let printDetailStates = [];
+    let printSectionStates = [];
+    const openDetailsForPrint = () => {
+        if (printDetailStates.length === 0) {
+            printDetailStates = Array.from(document.querySelectorAll('.pdsb-book details')).map((details) => ({details, open: details.open}));
+            printDetailStates.forEach(({details}) => { details.open = true; });
+        }
+        if (printSectionStates.length === 0) {
+            printSectionStates = collapsibleSections.map((section) => ({section, expanded: sectionState.get(section) !== false}));
+            printSectionStates.forEach(({section}) => setSectionExpanded(section, true, false));
+        }
+    };
+    const restoreDetailsAfterPrint = () => {
+        printDetailStates.forEach(({details, open}) => { details.open = open; });
+        printDetailStates = [];
+        printSectionStates.forEach(({section, expanded}) => setSectionExpanded(section, expanded, false));
+        printSectionStates = [];
+    };
+    const preloadBookImages = async () => {
+        const images = Array.from(document.querySelectorAll('.pdsb-book img'));
+        await Promise.all(images.map((image) => {
+            image.loading = 'eager';
+            image.decoding = 'sync';
+            if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+            return new Promise((resolve) => {
+                const finish = () => resolve();
+                image.addEventListener('load', finish, {once: true});
+                image.addEventListener('error', finish, {once: true});
+                window.setTimeout(finish, 4000);
+            });
+        }));
+    };
+    window.addEventListener('beforeprint', openDetailsForPrint);
+    window.addEventListener('afterprint', restoreDetailsAfterPrint);
+    document.getElementById('pdsb-print-book')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        openDetailsForPrint();
+        await preloadBookImages();
+        window.print();
+        button.disabled = false;
+    });
+
+    const exportLabels = {
+        preparing: <?= json_encode(I18N::translate('Preparing the HTML edition…'), JSON_UNESCAPED_UNICODE) ?>,
+        ready: <?= json_encode(I18N::translate('HTML edition downloaded.'), JSON_UNESCAPED_UNICODE) ?>,
+        failed: <?= json_encode(I18N::translate('The HTML edition could not be created in this browser.'), JSON_UNESCAPED_UNICODE) ?>
+    };
+    const exportStatus = document.getElementById('pdsb-export-status');
+    const readBlobAsDataUrl = (blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+    const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[character] || character));
+
+    document.getElementById('pdsb-download-html')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const bookElement = document.querySelector('.pdsb-book');
+        const styleElement = document.getElementById('pdsb-styles');
+        if (!bookElement || !styleElement) return;
+        button.disabled = true;
+        if (exportStatus) exportStatus.textContent = exportLabels.preparing;
+        try {
+            const clone = bookElement.cloneNode(true);
+            clone.querySelectorAll('details').forEach((details) => { details.open = true; });
+            clone.querySelectorAll('.pdsb-collapsible-body').forEach((body) => { body.hidden = false; });
+            clone.querySelectorAll('.pdsb-section-toggle, .pdsb-no-print').forEach((element) => element.remove());
+            clone.querySelectorAll('img').forEach((image) => {
+                image.removeAttribute('loading');
+                const source = image.getAttribute('src') || '';
+                if (source && !source.startsWith('data:')) image.src = new URL(source, document.baseURI).href;
+            });
+            clone.querySelectorAll('a[href]').forEach((link) => {
+                const href = link.getAttribute('href') || '';
+                if (href && !href.startsWith('#') && !href.startsWith('mailto:') && !href.startsWith('tel:')) {
+                    link.href = new URL(href, document.baseURI).href;
+                }
+            });
+
+            const originalImages = Array.from(bookElement.querySelectorAll('img'));
+            const clonedImages = Array.from(clone.querySelectorAll('img'));
+            await Promise.all(clonedImages.map(async (image, index) => {
+                const original = originalImages[index];
+                const source = original?.currentSrc || original?.src || image.src;
+                if (!source || source.startsWith('data:')) return;
+                try {
+                    const response = await fetch(source, {credentials: 'same-origin'});
+                    if (!response.ok) return;
+                    image.src = await readBlobAsDataUrl(await response.blob());
+                    image.removeAttribute('srcset');
+                } catch (error) {
+                    // Keep the absolute source URL when an image cannot be embedded.
+                }
+            }));
+
+            const title = bookElement.dataset.exportTitle || document.title;
+            const author = bookElement.dataset.exportAuthor || '';
+            const pageSizeValue = bookElement.dataset.exportPageSize === 'Letter' ? 'Letter' : 'A4';
+            const supportCss = `
+                :root { color-scheme: light; }
+                * { box-sizing: border-box; }
+                body { margin: 0; background: #eee; font-family: Arial, Helvetica, sans-serif; line-height: 1.5; }
+                main.pdsb-shell { padding: 2rem 1rem; }
+                .text-muted { color: #6c757d !important; }
+                .small { font-size: .875em; }
+                .mb-0 { margin-bottom: 0 !important; }
+                .mb-1 { margin-bottom: .25rem !important; }
+                .mt-4 { margin-top: 1.5rem !important; }
+                .d-flex { display: flex !important; }
+                .flex-wrap { flex-wrap: wrap !important; }
+                .align-items-center { align-items: center !important; }
+                .gap-2 { gap: .5rem !important; }
+                .badge { display: inline-block; padding: .25em .5em; border-radius: .35rem; font-size: .75em; background: #ffc107; color: #212529; }
+                @page { size: ${pageSizeValue}; margin: 16mm; }
+                @media print { main.pdsb-shell { padding: 0; } body { background: #fff; } }
+            `;
+            const html = `<!doctype html>
+<html lang="<?= e(I18N::languageTag()) ?>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+${author ? `<meta name="author" content="${escapeHtml(author)}">` : ''}
+<meta name="generator" content="Potts Descendant Story Book 0.4.0">
+<style>${supportCss}
+${styleElement.textContent}</style>
+</head>
+<body>
+<main class="pdsb-shell">${clone.outerHTML}</main>
+</body>
+</html>`;
+            const blob = new Blob([html], {type: 'text/html;charset=utf-8'});
+            const url = URL.createObjectURL(blob);
+            const download = document.createElement('a');
+            download.href = url;
+            download.download = (bookElement.dataset.exportSlug || 'descendant-story-book') + '.html';
+            document.body.appendChild(download);
+            download.click();
+            download.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (exportStatus) exportStatus.textContent = exportLabels.ready;
+        } catch (error) {
+            if (exportStatus) exportStatus.textContent = exportLabels.failed;
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>

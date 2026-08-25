@@ -1,0 +1,156 @@
+<?php
+
+use Fisharebest\Webtrees\I18N;
+
+/** @var array<string,mixed> $story_profile */
+
+$presentation = (string) ($story_profile['presentation'] ?? 'full');
+$story_source = (string) ($story_profile['story_source'] ?? 'native');
+$narrative = is_array($story_profile['narrative'] ?? null) ? $story_profile['narrative'] : [];
+$compact_narrative = is_array($story_profile['compact_narrative'] ?? null) ? $story_profile['compact_narrative'] : $narrative;
+$chapters = is_array($story_profile['story_chapters'] ?? null) ? $story_profile['story_chapters'] : [];
+$highlights = is_array($story_profile['story_highlights'] ?? null) ? $story_profile['story_highlights'] : [];
+$turning_points = is_array($story_profile['turning_points'] ?? null) ? $story_profile['turning_points'] : [];
+$cover_quote = trim((string) ($story_profile['cover_quote'] ?? ''));
+$event_count = max(0, (int) ($story_profile['story_event_count'] ?? 0));
+$family_book_references = is_array($story_profile['family_book_references'] ?? null) ? $story_profile['family_book_references'] : [];
+?>
+
+<?php if ($presentation === 'compact') : ?>
+    <div class="pdsb-compact-narrative">
+        <?php foreach (array_slice($compact_narrative, 0, 1) as $paragraph) : ?>
+            <?php if (trim((string) $paragraph) !== '') : ?>
+                <p><?= e((string) $paragraph) ?></p>
+            <?php endif ?>
+        <?php endforeach ?>
+    </div>
+<?php else : ?>
+    <?php if ($story_source === 'potts_biography') : ?>
+        <div class="pdsb-story-source">
+            <span><?= e(I18N::translate('Potts Biography life story')) ?></span>
+            <?php if ($event_count > 0) : ?>
+                <small><?= e(I18N::plural('%s story event', '%s story events', $event_count, I18N::number($event_count))) ?></small>
+            <?php endif ?>
+        </div>
+    <?php endif ?>
+
+    <?php if ($cover_quote !== '') : ?>
+        <blockquote class="pdsb-cover-quote"><?= e($cover_quote) ?></blockquote>
+    <?php endif ?>
+
+    <?php if ($narrative !== []) : ?>
+        <div class="pdsb-narrative">
+            <?php foreach ($narrative as $paragraph) : ?>
+                <?php if (trim((string) $paragraph) !== '') : ?>
+                    <p><?= e((string) $paragraph) ?></p>
+                <?php endif ?>
+            <?php endforeach ?>
+        </div>
+    <?php endif ?>
+
+    <?php if ($highlights !== []) : ?>
+        <section class="pdsb-story-highlights" aria-label="<?= e(I18N::translate('Life highlights')) ?>">
+            <h4><?= e(I18N::translate('Life highlights')) ?></h4>
+            <ul>
+                <?php foreach ($highlights as $highlight) : ?>
+                    <li><?= e((string) $highlight) ?></li>
+                <?php endforeach ?>
+            </ul>
+        </section>
+    <?php endif ?>
+
+    <?php if ($turning_points !== []) : ?>
+        <section class="pdsb-turning-points" aria-label="<?= e(I18N::translate('Turning points')) ?>">
+            <h4><?= e(I18N::translate('Turning points')) ?></h4>
+            <ol>
+                <?php foreach ($turning_points as $point) : ?>
+                    <li>
+                        <?php if (trim((string) ($point['year'] ?? '')) !== '') : ?>
+                            <strong><?= e((string) $point['year']) ?></strong>
+                        <?php endif ?>
+                        <?php if (trim((string) ($point['title'] ?? '')) !== '') : ?>
+                            <span><?= e((string) $point['title']) ?></span>
+                        <?php endif ?>
+                        <?php if (trim((string) ($point['summary'] ?? '')) !== '') : ?>
+                            <small><?= e((string) $point['summary']) ?></small>
+                        <?php endif ?>
+                    </li>
+                <?php endforeach ?>
+            </ol>
+        </section>
+    <?php endif ?>
+
+    <?php if ($chapters !== []) : ?>
+        <div class="pdsb-life-story-chapters">
+            <?php foreach ($chapters as $chapter) : ?>
+                <?php
+                $chapter_title = trim((string) ($chapter['title'] ?? ''));
+                $stage = trim((string) ($chapter['stage'] ?? ''));
+                $subtitle = trim((string) ($chapter['subtitle'] ?? ''));
+                $chapter_narrative = trim((string) ($chapter['narrative'] ?? ''));
+                $transition = trim((string) ($chapter['transition'] ?? ''));
+                ?>
+                <section class="pdsb-life-story-chapter">
+                    <?php if ($stage !== '') : ?>
+                        <div class="pdsb-life-story-stage"><?= e($stage) ?></div>
+                    <?php endif ?>
+                    <?php if ($chapter_title !== '') : ?>
+                        <h4><?= e($chapter_title) ?></h4>
+                    <?php endif ?>
+                    <?php if ($subtitle !== '') : ?>
+                        <p class="pdsb-life-story-subtitle"><?= e($subtitle) ?></p>
+                    <?php endif ?>
+                    <?php if ($chapter_narrative !== '') : ?>
+                        <p><?= e($chapter_narrative) ?></p>
+                    <?php endif ?>
+                    <?php if ($transition !== '') : ?>
+                        <p class="pdsb-life-story-transition"><?= e($transition) ?></p>
+                    <?php endif ?>
+                </section>
+            <?php endforeach ?>
+        </div>
+    <?php endif ?>
+<?php endif ?>
+
+<?php if ($family_book_references !== []) : ?>
+    <section class="pdsb-family-book-material" aria-label="<?= e(I18N::translate('Family book material')) ?>">
+        <h4><?= e(I18N::translate('From the family books')) ?></h4>
+
+        <?php foreach ($family_book_references as $reference) : ?>
+            <?php
+            $chapter_url = trim((string) ($reference['chapter_url'] ?? ''));
+            $book_url = trim((string) ($reference['book_url'] ?? ''));
+            $source_url = $chapter_url !== '' ? $chapter_url : $book_url;
+            $author_parts = array_values(array_filter([
+                trim((string) ($reference['book_author'] ?? '')),
+                trim((string) ($reference['book_year'] ?? '')),
+            ], static fn (string $value): bool => $value !== ''));
+            ?>
+            <article class="pdsb-family-book-reference">
+                <header>
+                    <strong><?= e((string) ($reference['book_title'] ?? I18N::translate('Family book'))) ?></strong>
+                    <?php if (trim((string) ($reference['chapter_title'] ?? '')) !== '') : ?>
+                        <span>— <?= e((string) $reference['chapter_title']) ?></span>
+                    <?php endif ?>
+                    <?php if ((string) ($reference['visibility'] ?? '') === 'manager_draft') : ?>
+                        <span class="badge text-bg-warning"><?= e(I18N::translate('Manager draft')) ?></span>
+                    <?php endif ?>
+                </header>
+
+                <?php if ($author_parts !== []) : ?>
+                    <div class="pdsb-family-book-attribution"><?= e(implode(' · ', $author_parts)) ?></div>
+                <?php endif ?>
+
+                <?php if (trim((string) ($reference['excerpt'] ?? '')) !== '') : ?>
+                    <blockquote><?= e((string) $reference['excerpt']) ?></blockquote>
+                <?php endif ?>
+
+                <?php if ($source_url !== '') : ?>
+                    <a class="pdsb-family-book-link" href="<?= e($source_url) ?>">
+                        <?= e(I18N::translate('Read the original chapter')) ?>
+                    </a>
+                <?php endif ?>
+            </article>
+        <?php endforeach ?>
+    </section>
+<?php endif ?>

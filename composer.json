@@ -1,0 +1,14 @@
+{
+  "name": "pottsnet/potts-descendant-story-book",
+  "description": "A webtrees module that creates a narrative book from an ancestor through descendant family branches.",
+  "type": "webtrees-module",
+  "license": "GPL-3.0-or-later",
+  "authors": [
+    {
+      "name": "Jason Potts"
+    }
+  ],
+  "require": {
+    "php": ">=8.3"
+  }
+}
